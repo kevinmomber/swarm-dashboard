@@ -449,3 +449,30 @@ label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 
 select option, select optgroup { background: var(--option-bg, var(--bg-elev)); color: var(--text); }
 :root[data-theme="glass"] { --option-bg: #eef3fc; }
 :root[data-theme="glass-dark"] { --option-bg: #1a2036; }
+/* Login & Anmelde-Animation */
+.login-wrap { min-height: 100vh; display: grid; place-items: center; }
+.login-card { animation: login-in .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes login-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+.welcome { text-align: center; animation: welcome-in .45s ease both; }
+@keyframes welcome-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+.welcome-ring { position: relative; width: 84px; height: 84px; margin: 0 auto 22px; }
+.welcome-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.welcome-ring .ring-bg { fill: none; stroke: var(--border); stroke-width: 3; }
+.welcome-ring .ring-fg { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round;
+  stroke-dasharray: 145; stroke-dashoffset: 145; animation: ring-draw .8s .1s ease-out forwards; }
+.welcome-ring .ring-check { fill: none; stroke: var(--green); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 40; stroke-dashoffset: 40; transform: rotate(90deg); transform-origin: 26px 26px;
+  animation: ring-draw .45s .85s ease-out forwards; }
+@keyframes ring-draw { to { stroke-dashoffset: 0; } }
+.welcome-logo { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; border-radius: 12px; font-size: 22px;
+  animation: logo-fade .35s .8s ease forwards; }
+@keyframes logo-fade { to { opacity: 0; transform: scale(.6); } }
+.welcome-title { font-size: 22px; font-weight: 700; animation: rise .5s .3s ease both; }
+.welcome-user { font-size: 15px; color: var(--accent); margin-top: 4px; animation: rise .5s .45s ease both; }
+.welcome-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 14px; animation: rise .5s .7s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.app-enter { animation: app-in .6s ease both; }
+@keyframes app-in { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .login-card, .welcome, .welcome *, .app-enter { animation-duration: .01s !important; animation-delay: 0s !important; }
+}

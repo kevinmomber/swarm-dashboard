@@ -476,3 +476,14 @@ select option, select optgroup { background: var(--option-bg, var(--bg-elev)); c
 @media (prefers-reduced-motion: reduce) {
   .login-card, .welcome, .welcome *, .app-enter { animation-duration: .01s !important; animation-delay: 0s !important; }
 }
+/* Template-Details: Bilder */
+.tpl-drop { border: 2px dashed var(--border); border-radius: var(--radius); padding: 18px; text-align: center;
+  color: var(--text-dim); cursor: pointer; transition: border-color .12s, background .12s; }
+.tpl-drop:hover, .tpl-drop.over { border-color: var(--accent); background: var(--bg-elev2); color: var(--text); }
+.tpl-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-top: 12px; }
+.tpl-thumb { background: var(--bg-elev2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tpl-thumb-img { height: 110px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; cursor: zoom-in; background: rgba(128,128,128,.12); }
+.tpl-thumb-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tpl-img-ph { color: var(--text-dim); }
+.tpl-thumb input { font-size: 12px; padding: 5px 8px; }
+.tpl-thumb-foot { display: flex; justify-content: space-between; align-items: center; }

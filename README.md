@@ -117,7 +117,7 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 | **Übersicht** | Cluster-Info, Node-/Service-/Task-/Stack-Zähler, Engine-Details |
 | **Nodes** | Rolle/Status, Verfügbarkeit (activate/drain), echte CPU-/RAM-/Disk-Auslastung **aller** Nodes über die Agents, 48-h-Verlauf, Node entfernen |
 | **Services** | Suche, Listen-/Stack-/Tag-Ansicht, Update-Prüfung, Skalieren, Image-Update, **Bearbeiten & Redeploy**, **Migration (vMotion)**, Rollback, Logs, Web-Konsole, Export, Tagging; **Platzierung & Ressourcen** (Live-CPU/RAM, Volumes, Netzwerke, Configs, Secrets) |
-| **Stacks** | Deployen aus Compose-YAML, bearbeiten, speichern ohne Deploy, Import/Export, Detailansicht; **GitOps** (Auto-Deploy aus Git) |
+| **Stacks** | Reiter *Laufende Stacks* und *Templates* (Beschreibung und Bilder je Template); Deployen aus Compose-YAML, bearbeiten, speichern ohne Deploy, Import/Export, Detailansicht; **GitOps** (Auto-Deploy aus Git) |
 | **Topologie** | Diagramm der Beziehungen zwischen Stacks, Services und Netzwerken |
 | **Aktivität** | Live-Ereignisstrom der Docker-Engine |
 | **Tasks** | Zustand pro Task inkl. Node und Fehlern |
@@ -184,7 +184,7 @@ Registry-Digest mit dem im Service gepinnten Digest.
 ### Stacks & GitOps
 
 - **Stacks:** Editor mit YAML-Highlighting — *Deployen*, *Speichern & Deployen*, *Speichern ohne Deploy*
-  (Definitionen in `DATA_DIR/stacks.json`), Export als `.yml`, Import, Detailansicht (Services, Nodes,
+  (Definitionen in `DATA_DIR/stacks.json`; Template-Bilder in `DATA_DIR/stack-media/`), Export als `.yml`, Import, Detailansicht (Services, Nodes,
   „nicht deployed").
 - **GitOps (Einstellungen):** Ein Eintrag verbindet ein Git-Repo (aus *Registries & Git*), einen Compose-Pfad
   und einen Ziel-Stack. Ein Scheduler (oder „Jetzt synchronisieren") klont flach und führt

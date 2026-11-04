@@ -49,6 +49,20 @@ export const api = {
       body: JSON.stringify(body || {}),
     }).then(handle),
   del: (path) => fetch(apiUrl(path), { method: 'DELETE', headers: { ...authHeaders() } }).then(handle),
+  /** Rohdaten-Upload (z. B. Bilddatei); Content-Type = Dateityp. */
+  upload: (path, file) =>
+    fetch(apiUrl(path), {
+      method: 'POST',
+      headers: { 'Content-Type': file.type, ...authHeaders() },
+      body: file,
+    }).then(handle),
+  /** Binärdaten als Blob laden (mit Auth-Header, für <img>). */
+  blob: async (path) => {
+    const res = await fetch(apiUrl(path), { headers: { ...authHeaders() } });
+    if (res.status === 401) { setToken(null); window.dispatchEvent(new Event('swarmdash-unauth')); }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.blob();
+  },
 };
 
 /** POST that consumes a Server-Sent-Events response, invoking onEvent per event. */

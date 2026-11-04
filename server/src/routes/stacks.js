@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { docker, requireManager } from '../docker.js';
-import { loadStacks, saveStack, deleteStack, getStack } from '../stackstore.js';
+import { loadStacks, saveStack, deleteStack, getStack, setDescription, addImage, getImage, removeImage, setImageCaption, IMAGE_TYPES } from '../stackstore.js';
+import express from 'express';
 
 const router = Router();
 const NS_LABEL = 'com.docker.stack.namespace';
@@ -294,6 +295,55 @@ router.put('/saved', async (req, res, next) => {
   }
 });
 
+router.put('/saved/:name/meta', async (req, res, next) => {
+  try {
+    if (!NAME_RE.test(req.params.name)) return res.status(400).json({ error: 'Ungültiger Name' });
+    const rec = await setDescription(req.params.name, req.body?.description);
+    if (!rec) return res.status(404).json({ error: 'Template nicht gefunden' });
+    res.json(rec);
+  } catch (err) { next(err); }
+});
+
+// Bild-Upload als Rohdaten (Content-Type = Bildtyp), max. 5 MB; kein SVG (Skript-Risiko).
+router.post('/saved/:name/images', express.raw({ type: Object.keys(IMAGE_TYPES), limit: '5mb' }), async (req, res, next) => {
+  try {
+    if (!NAME_RE.test(req.params.name)) return res.status(400).json({ error: 'Ungültiger Name' });
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (!IMAGE_TYPES[type]) return res.status(415).json({ error: 'Nur PNG, JPEG, GIF oder WebP erlaubt' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Leere Datei' });
+    const img = await addImage(req.params.name, type, req.body, String(req.query.filename || ''));
+    if (!img) return res.status(404).json({ error: 'Template nicht gefunden' });
+    res.json(img);
+  } catch (err) { next(err); }
+});
+
+router.get('/saved/:name/images/:id', async (req, res, next) => {
+  try {
+    if (!NAME_RE.test(req.params.name) || !/^[a-f0-9]{16}$/.test(req.params.id)) return res.status(400).json({ error: 'Ungültig' });
+    const r = await getImage(req.params.name, req.params.id);
+    if (!r) return res.status(404).json({ error: 'Bild nicht gefunden' });
+    res.setHeader('Content-Type', r.img.type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(r.buf);
+  } catch (err) { next(err); }
+});
+
+router.put('/saved/:name/images/:id', async (req, res, next) => {
+  try {
+    if (!NAME_RE.test(req.params.name) || !/^[a-f0-9]{16}$/.test(req.params.id)) return res.status(400).json({ error: 'Ungültig' });
+    if (!(await setImageCaption(req.params.name, req.params.id, req.body?.caption))) return res.status(404).json({ error: 'Bild nicht gefunden' });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+router.delete('/saved/:name/images/:id', async (req, res, next) => {
+  try {
+    if (!NAME_RE.test(req.params.name) || !/^[a-f0-9]{16}$/.test(req.params.id)) return res.status(400).json({ error: 'Ungültig' });
+    if (!(await removeImage(req.params.name, req.params.id))) return res.status(404).json({ error: 'Bild nicht gefunden' });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
 router.delete('/saved/:name', async (req, res, next) => {
   try {
     if (!NAME_RE.test(req.params.name)) return res.status(400).json({ error: 'Ungültiger Name' });

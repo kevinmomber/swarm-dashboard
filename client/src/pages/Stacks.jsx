@@ -4,6 +4,8 @@ import { useApi } from '../components/useApi.js';
 import { Badge, Modal, useToast, ago } from '../components/ui.jsx';
 import CodeEditor from '../components/CodeEditor.jsx';
 import StackDetailModal from '../components/StackDetailModal.jsx';
+import TemplateDetailModal from '../components/TemplateDetailModal.jsx';
+import TabBar from '../components/TabBar.jsx';
 
 const SAMPLE = `version: "3.8"
 services:
@@ -31,6 +33,8 @@ export default function Stacks() {
 
   const [editor, setEditor] = useState(null); // { name, compose } or null
   const [detailStack, setDetailStack] = useState(null);
+  const [tab, setTab] = useState('running'); // running | templates
+  const [tplDetail, setTplDetail] = useState(null);
   const [busy, setBusy] = useState(false);
   const [diff, setDiff] = useState(null); // { name, deployed, summary, diffs } or null
   const [diffBusy, setDiffBusy] = useState(false);
@@ -120,7 +124,11 @@ export default function Stacks() {
       {error && <div className="banner">{error}</div>}
       {loading && !data && <div className="spinner">Lade Stacks…</div>}
 
-      <h2 style={{ fontSize: 15, margin: '4px 0 10px' }}>Deployt im Swarm</h2>
+      <TabBar
+        tabs={[{ k: 'running', label: `Laufende Stacks${data ? ` (${data.length})` : ''}` }, { k: 'templates', label: `Templates${saved ? ` (${saved.length})` : ''}` }]}
+        active={tab} onChange={setTab} />
+
+      {tab === 'running' && <>
       {data && data.length === 0 && <div className="empty" style={{ padding: 24 }}>Keine Stacks deployed.</div>}
       {data && data.length > 0 && (
         <div className="table-wrap" style={{ marginBottom: 24 }}>
@@ -146,21 +154,27 @@ export default function Stacks() {
         </div>
       )}
 
-      <h2 style={{ fontSize: 15, margin: '4px 0 10px' }}>Templates (zentrale Vorlagen)</h2>
+      </>}
+
+      {tab === 'templates' && <>
       <div className="help" style={{ marginBottom: 8 }}>
-        Gespeicherte Definitionen dienen als zentrale Vorlage. „Bearbeiten" öffnet sie im Editor — mit
-        „Speichern &amp; Deployen" wird der laufende Stack aus der Vorlage neu bereitgestellt.
+        Templates sind zentrale Vorlagen. Ein Klick auf den Namen öffnet Beschreibung und Bilder. „Bearbeiten" öffnet den Editor —
+        mit „Speichern &amp; Deployen" wird der laufende Stack aus der Vorlage neu bereitgestellt.
       </div>
       {(!saved || saved.length === 0)
         ? <div className="empty" style={{ padding: 24 }}>Keine Templates. „Als Template" bei einem laufenden Stack oder „Neuer Stack" → „Speichern".</div>
         : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Gespeichert</th><th>Aktionen</th></tr></thead>
+              <thead><tr><th>Name</th><th>Beschreibung</th><th>Bilder</th><th>Gespeichert</th><th>Aktionen</th></tr></thead>
               <tbody>
                 {saved.map((s) => (
                   <tr key={s.name}>
-                    <td style={{ fontWeight: 600 }}><Badge kind="muted">{s.name}</Badge></td>
+                    <td style={{ fontWeight: 600 }}><span style={{ cursor: 'pointer' }} onClick={() => setTplDetail(s.name)} title="Beschreibung und Bilder"><Badge kind="info">{s.name} ▸</Badge></span></td>
+                    <td style={{ color: 'var(--text-dim)', fontSize: 12.5, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {s.description ? s.description.split('\n')[0] : '–'}
+                    </td>
+                    <td>{(s.images || []).length || '–'}</td>
                     <td style={{ color: 'var(--text-dim)', fontSize: 12 }}>{ago(s.savedAt)}</td>
                     <td>
                       <div className="actions">
@@ -175,6 +189,10 @@ export default function Stacks() {
             </table>
           </div>
         )}
+      </>}
+
+      {tplDetail && <TemplateDetailModal name={tplDetail} onClose={() => setTplDetail(null)} onChanged={reloadSaved}
+        onEdit={(rec) => { setTplDetail(null); openEdit(rec); }} />}
 
       {editor && (
         <Modal wide title={editor.name ? `Stack · ${editor.name}` : 'Neuer Stack'} onClose={() => setEditor(null)}

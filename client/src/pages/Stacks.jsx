@@ -5,7 +5,6 @@ import { Badge, Modal, useToast, ago } from '../components/ui.jsx';
 import CodeEditor from '../components/CodeEditor.jsx';
 import StackDetailModal from '../components/StackDetailModal.jsx';
 import TemplateDetailModal from '../components/TemplateDetailModal.jsx';
-import TabBar from '../components/TabBar.jsx';
 
 const SAMPLE = `version: "3.8"
 services:
@@ -124,9 +123,13 @@ export default function Stacks() {
       {error && <div className="banner">{error}</div>}
       {loading && !data && <div className="spinner">Lade Stacks…</div>}
 
-      <TabBar
-        tabs={[{ k: 'running', label: `Laufende Stacks${data ? ` (${data.length})` : ''}` }, { k: 'templates', label: `Templates${saved ? ` (${saved.length})` : ''}` }]}
-        active={tab} onChange={setTab} />
+      <div className="toolbar">
+        <div className="seg">
+          {[['running', `Laufende Stacks${data ? ` (${data.length})` : ''}`], ['templates', `Templates${saved ? ` (${saved.length})` : ''}`]].map(([k, l]) => (
+            <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>
+          ))}
+        </div>
+      </div>
 
       {tab === 'running' && <>
       {data && data.length === 0 && <div className="empty" style={{ padding: 24 }}>Keine Stacks deployed.</div>}

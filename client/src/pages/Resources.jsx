@@ -708,12 +708,106 @@ function SecretAdd({ onClose, onDone }) {
         <textarea rows={2} value={labels} onChange={(e) => setLabels(e.target.value)} style={{ fontFamily: 'monospace', fontSize: 12 }} placeholder={'env=production\nteam=backend'} />
       </div>
       <div className="help" style={{ marginTop: 8 }}>
-        Secrets werden von Docker Swarm verschlüsselt (im Raft-Log) gespeichert. Der Wert kann nach dem Anlegen nicht mehr ausgelesen werden — Secrets sind unveränderlich; zum „Bearbeiten" ein neues Secret anlegen und Services darauf umstellen.
+        Secrets werden von Docker Swarm verschlüsselt (im Raft-Log) gespeichert. Der Wert kann nach dem Anlegen nicht mehr ausgelesen werden — Secrets sind unveränderlich; „Bearbeiten“ rotiert den Wert (neues Secret, Services werden umgestellt und neu gestartet).
       </div>
     </Modal>
   );
 }
 
+function SecretRotate({ secret, onClose, onDone }) {
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [mode, setMode] = useState('keep');
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const fileRef = useRef(null);
+  const users = secret.usedBy || [];
+  const isFile = text.startsWith('\u0000B64:');
+
+  const onFile = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    const buf = await f.arrayBuffer();
+    let bin = ''; const b = new Uint8Array(buf);
+    for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+    setText(`\u0000B64:${btoa(bin)}`);
+    toast(`„${f.name}" geladen (${bytes(buf.byteLength)})`);
+  };
+
+  const rotate = async () => {
+    if (!isFile && !text) { toast('Neuer Wert erforderlich', 'err'); return; }
+    setBusy(true);
+    try {
+      const body = { mode };
+      if (isFile) body.dataB64 = text.slice(5); else body.data = text;
+      const r = await api.post(`/secrets/${secret.id}/rotate`, body);
+      setResult(r); onDone();
+    } catch (e) { toast(e.message, 'err'); onDone(); } finally { setBusy(false); }
+  };
+
+  if (result) {
+    return (
+      <Modal title="Secret rotiert" onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Schließen</button>}>
+        <div className="banner" style={{ background: 'rgba(63,185,80,.1)', borderColor: 'rgba(63,185,80,.4)', color: 'var(--green)' }}>
+          Neuer Wert für „{result.name}" ist aktiv{result.services.length ? ` — ${result.services.length} Service(s) werden rollierend neu gestartet.` : '.'}
+        </div>
+        <ul className="help" style={{ margin: '8px 0 0 18px' }}>{result.steps.map((s, i) => <li key={i}>{s}</li>)}</ul>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal wide title={`🔑 Secret bearbeiten · ${secret.name}`} onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose}>Abbrechen</button>
+        <button className="btn primary" disabled={busy || (users.length > 0 && !confirmed)} onClick={rotate}>
+          {busy ? 'Rotiere…' : users.length ? 'Rotieren & Services neu starten' : 'Wert ersetzen'}
+        </button>
+      </>}>
+      <div className="help" style={{ marginBottom: 12 }}>
+        Swarm-Secrets sind unveränderlich. Der neue Wert wird als neues Secret angelegt, die nutzenden Services werden darauf umgestellt
+        (Pfad im Container bleibt gleich) und das alte Secret wird entfernt. Der alte Wert kann nicht angezeigt werden.
+      </div>
+      <div className="field">
+        <label>Neuer Wert <span style={{ color: 'var(--red)' }}>*</span></label>
+        {isFile
+          ? <div className="help">Datei geladen (binär/als Bytes). <button className="btn sm" onClick={() => setText('')}>Datei verwerfen</button></div>
+          : <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} style={{ fontFamily: 'monospace', fontSize: 12 }} placeholder="Neuen Geheimwert hier eingeben…" autoFocus />}
+      </div>
+      <input ref={fileRef} type="file" style={{ display: 'none' }} onChange={onFile} />
+      <button className="btn" onClick={() => fileRef.current?.click()}>⭱ Aus Datei importieren</button>
+
+      <div className="field" style={{ marginTop: 14 }}>
+        <label>Name nach der Rotation</label>
+        <div className="seg">
+          <button className={mode === 'keep' ? 'active' : ''} onClick={() => setMode('keep')}>Name beibehalten</button>
+          <button className={mode === 'version' ? 'active' : ''} onClick={() => setMode('version')}>Neue Version (name.v…)</button>
+        </div>
+        <div className="help" style={{ marginTop: 6 }}>
+          {mode === 'keep'
+            ? 'Empfohlen für Stacks und externe Referenzen. Die Services werden zweimal nacheinander rollierend aktualisiert (Zwischenschritt über ein temporäres Secret).'
+            : 'Ein Neustart pro Service. Das Secret erhält einen Zeitstempel im Namen — Stack-/Compose-Dateien müssen anschließend auf den neuen Namen zeigen.'}
+        </div>
+      </div>
+
+      <div className="field">
+        <label>Betroffene Services ({users.length})</label>
+        {users.length === 0
+          ? <div className="help">Das Secret wird aktuell von keinem Service verwendet — der Wert wird direkt ersetzt.</div>
+          : (
+            <>
+              <div className="pill-group">{users.map((u) => <Badge key={u.id} kind="warn">{u.name}</Badge>)}</div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, color: 'var(--text)' }}>
+                <input type="checkbox" style={{ width: 'auto' }} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+                Ich weiß, dass diese Services dabei neu gestartet werden.
+              </label>
+            </>
+          )}
+      </div>
+    </Modal>
+  );
+}
 function VolumeAdd({ onClose, onDone }) {
   const toast = useToast();
   const [name, setName] = useState('');
@@ -910,6 +1004,7 @@ export default function Resources() {
   const [secQ, setSecQ] = useState('');
   const [secDelChk, setSecDelChk] = useState(false);
   const [secDel, setSecDel] = useState(null); // secret row pending delete
+  const [secEdit, setSecEdit] = useState(null); // secret row being rotated
   const [volSel, setVolSel] = useState(() => new Set()); // keys of selected volumes
   const [bulkDel, setBulkDel] = useState(null); // { items } pending bulk delete
 
@@ -1143,7 +1238,7 @@ export default function Resources() {
             )}
             {tab === 'secrets' && (
               <>
-                <thead><tr><th>Name</th><th>ID</th><th>Erstellt</th><th>Stack</th><th>Aktion</th></tr></thead>
+                <thead><tr><th>Name</th><th>ID</th><th>Erstellt</th><th>Stack</th><th>Verwendet von</th><th>Aktion</th></tr></thead>
                 <tbody>
                   {data
                     .filter((r) => !secQ || (r.name || '').toLowerCase().includes(secQ.toLowerCase()))
@@ -1153,8 +1248,12 @@ export default function Resources() {
                         <td className="mono" style={{ fontSize: 12 }}>{short(r.id)}</td>
                         <td style={{ color: 'var(--text-dim)' }}>{ago(r.createdAt)}</td>
                         <td>{stackCol(r)}</td>
+                        <td>{(r.usedBy || []).length ? <div className="pill-group">{r.usedBy.map((u) => <Badge key={u.id} kind="info">{u.name}</Badge>)}</div> : <span style={{ color: 'var(--text-dim)' }}>–</span>}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          <button className="btn sm danger" onClick={() => { setSecDelChk(false); setSecDel(r); }}>Löschen</button>
+                          <div className="actions" style={{ flexWrap: 'nowrap' }}>
+                            <button className="btn sm" onClick={() => setSecEdit(r)}>Bearbeiten</button>
+                            <button className="btn sm danger" onClick={() => { setSecDelChk(false); setSecDel(r); }}>Löschen</button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1199,6 +1298,7 @@ export default function Resources() {
           onDone={() => { setBulkDel(null); clearVolSel(); reload(); }} />
       )}
       {secAdd && <SecretAdd onClose={() => setSecAdd(false)} onDone={reload} />}
+      {secEdit && <SecretRotate secret={secEdit} onClose={() => setSecEdit(null)} onDone={reload} />}
       {secDel && (
         <Modal title="Secret löschen" onClose={() => setSecDel(null)}
           footer={<>

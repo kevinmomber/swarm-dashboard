@@ -123,7 +123,7 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 | **Tasks** | Zustand pro Task inkl. Node und Fehlern |
 | **Container** | Eigenständige und gestoppte Task-Container clusterweit, Lifecycle, Bearbeiten & Redeploy, Dateibrowser |
 | **Images** | Alle Images je Node, Löschen/Prune/Pull, Download/Upload, **integrierter Builder** (BuildKit, Push in Registry) |
-| **Ressourcen** | **Netzwerke anlegen/bearbeiten/löschen** (overlay, macvlan, ipvlan, IPv6), Volumes (Dateibrowser, Duplizieren, Export/Import, Migration), Bind-Mount-Analyse, Secrets, Configs |
+| **Ressourcen** | **Netzwerke anlegen/bearbeiten/löschen** (overlay, macvlan, ipvlan, IPv6), Volumes (Dateibrowser, Duplizieren, Export/Import, Migration), Bind-Mount-Analyse, Secrets (inkl. Rotation), Configs |
 | **Security** | Trivy-CVE-Scan aller Images mit Score, Best-Practice-Prüfung (Docker-/Host-Härtung) mit Verlauf und Zeitplan, interne **PKI** |
 | **Einstellungen** | Erscheinungsbild (7 Themes) · Über & Version/Self-Update · Authentifizierung (Rollen) · Monitoring · Registries & Git · GitOps · Docker-Endpoints · Reverse Proxy (Traefik/nginx) · Tailscale/DockTail · Backup · Secret-Tresor · Audit-Log |
 | **Global** | Befehlspalette **Strg/Cmd + K** (Seiten, Services, Tasks, Volumes, Images, Nodes) · Themes: System, Dark, Light, Glass (Liquid-Glass-Stil), Glass Dark, Midnight, Nord |
@@ -219,7 +219,7 @@ Registry-Digest mit dem im Service gepinnten Digest.
   Mehrfachauswahl).
 - **Bind-Mounts:** read-only Analyse aller Bind-Mounts (Services und Container) mit Einstufung
   *migrierbar* / *bedingt* / *nicht empfohlen* und **Migration in ein Named Volume** (mit Speicherplatz-Vorprüfung).
-- **Secrets:** anlegen/löschen; Swarm gibt Werte nie zurück. **Configs:** anlegen/importieren, exportieren, löschen.
+- **Secrets:** anlegen/löschen und **auch im Einsatz bearbeiten (Rotation)**: neuer Wert als neues Secret, nutzende Services werden umgestellt und rollierend neu gestartet, danach wird das alte Secret entfernt (Name beibehalten oder als neue Version); Anzeige „Verwendet von“. Swarm gibt Werte nie zurück. **Configs:** anlegen/importieren, exportieren, löschen.
 
 ### Security
 

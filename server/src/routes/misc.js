@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { docker, requireManager } from '../docker.js';
+import { secretUsageMap, rotateSecret } from '../secretops.js';
 import { nodesWithInterfaces, createNetworkFromSpec, describeNetwork, replaceNetwork, servicesUsing, nodeConfigs, deleteNetworkFully } from '../networkops.js';
 import { listVolumes, volumeUsage, volumeRemove, volumeCreate, volumeRename, volumeDuplicate, volumeExport, volumeImport, listBindMounts, migrateContainer, migrateService, migrationPreflight, volumeFsListOnNode, volumeFsReadOnNode, volumeFsOpOnNode } from '../cluster.js';
 
@@ -276,9 +277,11 @@ router.get('/secrets', async (req, res, next) => {
   try {
     await requireManager();
     const secrets = await docker.listSecrets();
+    const usage = await secretUsageMap();
     res.json(
       secrets.map((s) => ({
         id: s.ID,
+        usedBy: usage.get(s.ID) || [],
         name: s.Spec?.Name,
         createdAt: s.CreatedAt,
         stack: s.Spec?.Labels?.['com.docker.stack.namespace'] || null,
@@ -306,6 +309,18 @@ router.post('/secrets', async (req, res, next) => {
   }
 });
 
+// Secret "bearbeiten" = rotieren (Swarm-Secrets sind unveränderlich). Body: { data | dataB64, mode: 'keep' | 'version' }.
+router.post('/secrets/:id/rotate', async (req, res, next) => {
+  try {
+    await requireManager();
+    const { data, dataB64, mode } = req.body || {};
+    const b64 = dataB64 != null ? dataB64 : (data != null && data !== '' ? Buffer.from(String(data), 'utf8').toString('base64') : '');
+    res.json({ ok: true, ...(await rotateSecret(req.params.id, { dataB64: b64, mode: mode || 'keep' })) });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
 // Delete a secret (fails if still referenced by a service).
 router.delete('/secrets/:id', async (req, res, next) => {
   try {

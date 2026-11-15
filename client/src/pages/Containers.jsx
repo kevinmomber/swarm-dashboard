@@ -20,6 +20,7 @@ export default function Containers() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmChecked, setConfirmChecked] = useState(false);
   const [pending, setPending] = useState([]);
+  const [progress, setProgress] = useState(null); // { total, done, current, results:[] }
   const [editC, setEditC] = useState(null);
   const [filesC, setFilesC] = useState(null);
 
@@ -78,14 +79,21 @@ export default function Containers() {
       && targets.every((c) => selected.has(keyOf(c)));
     setBusy(true);
     setConfirmOpen(false);
-    let ok = 0; let fail = 0;
-    for (const c of targets) {
+    setProgress({ total: targets.length, done: 0, current: '', results: [] });
+    const results = [];
+    for (let i = 0; i < targets.length; i++) {
+      const c = targets[i];
+      setProgress({ total: targets.length, done: i, current: c.name, results: [...results] });
       try {
         await api.post('/containers/action', { nodeId: c.nodeId, id: c.id, action: 'remove' });
-        ok++;
-      } catch { fail++; }
+        results.push({ ref: c.name, ok: true });
+      } catch (e) {
+        results.push({ ref: c.name, ok: false, error: e.message });
+      }
     }
-    toast(fail ? `${ok} entfernt, ${fail} fehlgeschlagen` : `${ok} Container entfernt`, fail ? 'err' : 'ok');
+    setProgress({ total: targets.length, done: targets.length, current: '', results });
+    const okCount = results.filter((r) => r.ok).length;
+    toast(`${okCount}/${targets.length} Container entfernt`, okCount === targets.length ? 'ok' : 'err');
     if (fromSelection) setSelected(new Set());
     setConfirmChecked(false);
     setPending([]);
@@ -210,7 +218,27 @@ export default function Containers() {
           </label>
         </Modal>
       )}
-      {editC && <ContainerEditModal container={editC} onClose={() => setEditC(null)} onDone={reload} />}
+      {progress && (
+        <Modal title="Container werden entfernt" onClose={() => progress.done >= progress.total && setProgress(null)}
+          footer={progress.done >= progress.total ? <button className="btn" onClick={() => setProgress(null)}>Schließen</button> : null}>
+          <div className="help" style={{ marginBottom: 8 }}>
+            {progress.done} / {progress.total}{progress.current ? ` · aktuell: ${progress.current}` : ''}
+          </div>
+          <div style={{ height: 8, borderRadius: 4, background: 'var(--bg-elev2)', overflow: 'hidden' }}>
+            <div style={{ width: `${Math.round((progress.done / progress.total) * 100)}%`, height: '100%', background: 'var(--accent)', transition: 'width .2s' }} />
+          </div>
+          {progress.results.length > 0 && (
+            <div style={{ marginTop: 12, maxHeight: 240, overflow: 'auto' }}>
+              {progress.results.map((r, i) => (
+                <div key={i} style={{ fontSize: 12, padding: '2px 0' }}>
+                  <Badge kind={r.ok ? 'ok' : 'err'}>{r.ok ? 'ok' : 'Fehler'}</Badge>{' '}
+                  <span className="mono">{r.ref}</span>{r.error ? ` — ${r.error}` : ''}
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}      {editC && <ContainerEditModal container={editC} onClose={() => setEditC(null)} onDone={reload} />}
       {filesC && (
         <Modal wide title={`Dateien · ${filesC.name}`} onClose={() => setFilesC(null)}
           footer={<button className="btn" onClick={() => setFilesC(null)}>Schließen</button>}>

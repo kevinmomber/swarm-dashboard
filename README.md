@@ -85,12 +85,17 @@ deren Zertifikat auf **jedem Node** im Docker-Daemon vertraut werden
    die Anmeldung ist standardmäßig **aus** (siehe [Sicherheitshinweis](#sicherheitshinweis)).
 4. Optional: Reverse Proxy, Monitoring, Backup-Zeitpläne einrichten.
 
-> **Stack-Name:** Das Self-Update (Über & Version) sucht den Service `swarmdash_dashboard`
-> (`SELF_SERVICE`). Wird der Stack anders benannt, `SELF_SERVICE=<stack>_dashboard` setzen.
+> **Stack-Name:** Das Self-Update erkennt den eigenen Service automatisch (über die Labels des eigenen
+> Containers); `SELF_SERVICE` ist nur ein Fallback, falls das nicht möglich ist.
 
 ### Aktualisieren
 
-Neues Release laden (Schritt 1–2) und beide Services mit **der Versionsnummer** aktualisieren
+**Bequem in der Oberfläche:** *Einstellungen → Über & Version → Updates* → *Auf Updates prüfen* → *Auf <Version> aktualisieren*.
+Das Dashboard lädt das Release-Paket von GitHub, prüft SHA-256 und Image-Tag, lädt das Image auf alle Nodes und stellt
+Agent- und Dashboard-Service rollierend um; Fortschritt und Protokoll sind live sichtbar. Ein *Probelauf* prüft nur das Paket,
+*Letzte Aktualisierung zurücknehmen* stellt die vorherige Version wieder her. Details siehe [Über, Version & Updates](#über-version--updates).
+
+**Manuell:** Neues Release laden (Schritt 1–2) und beide Services mit **der Versionsnummer** aktualisieren
 (sie steht im Release-Titel und unter *Einstellungen → Über & Version*):
 
 ```bash
@@ -125,7 +130,7 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 | **Images** | Alle Images je Node, Löschen/Prune/Pull, Download/Upload, **integrierter Builder** (BuildKit, Push in Registry) |
 | **Ressourcen** | **Netzwerke anlegen/bearbeiten/löschen** (overlay, macvlan, ipvlan, IPv6), Volumes (Dateibrowser, Duplizieren, Export/Import, Migration), Bind-Mount-Analyse, Secrets (inkl. Rotation), Configs |
 | **Security** | Trivy-CVE-Scan aller Images mit Score, Best-Practice-Prüfung (Docker-/Host-Härtung) mit Verlauf und Zeitplan, interne **PKI** |
-| **Einstellungen** | Erscheinungsbild (7 Themes) · Über & Version/Self-Update · Authentifizierung (Rollen) · Monitoring · Registries & Git · GitOps · Docker-Endpoints · Reverse Proxy (Traefik/nginx) · Tailscale/DockTail · Backup · Secret-Tresor · Audit-Log |
+| **Einstellungen** | Erscheinungsbild (7 Themes) · Über & Version/Updates (GitHub) · Authentifizierung (Rollen) · Monitoring · Registries & Git · GitOps · Docker-Endpoints · Reverse Proxy (Traefik/nginx) · Tailscale/DockTail · Backup · Secret-Tresor · Audit-Log |
 | **Global** | Befehlspalette **Strg/Cmd + K** (Seiten, Services, Tasks, Volumes, Images, Nodes) · Themes: System, Dark, Light, Glass (Liquid-Glass-Stil), Glass Dark, Midnight, Nord |
 
 ---
@@ -314,11 +319,26 @@ Das **Audit-Log** (Einstellungen) protokolliert alle ändernden API-Aufrufe (Ben
 sowie **erfolgreiche und fehlgeschlagene Anmeldungen** (Passwörter nie). Filter nach Log-Pfad und Freitext; Ringpuffer
 mit den letzten 1000 Einträgen.
 
-### Über, Version & Self-Update
+### Über, Version & Updates
 
-Zeigt Version, Ersteller, Image, Service, Node und Docker-Version, prüft per Registry-Digest auf ein neueres
-Image und kann den **Dashboard-Service selbst aktualisieren** (rollend, start-first).
+Zeigt Version, Ersteller, Image, Service, Node und Docker-Version. Der Abschnitt **Updates** aktualisiert das Dashboard
+aus dem GitHub-Release `latest` (Image-Tar):
 
+1. **Quelle:** GitHub-Repository (Standard `kevinmomber/swarm-dashboard`, änderbar). Für private Repositories oder ein
+   höheres Abfragelimit ist eine **GitHub-Anmeldung** möglich: Token (fine-grained, „Contents“: nur Lesen) oder
+   Anmeldung im Browser (Device-Flow, nur mit hinterlegter OAuth-App-Client-ID, `UPDATE_GITHUB_CLIENT_ID`).
+   Das Token liegt nur serverseitig (`update.json`, Rechte 0600) und wird nie ausgegeben.
+2. **Auf Updates prüfen:** vergleicht die installierte Version mit dem Release und zeigt die Versionshinweise.
+3. **Aktualisieren:** lädt das Paket, prüft die von GitHub gemeldete **SHA-256-Prüfsumme** und das enthaltene Image-Tag,
+   lädt das Image auf **alle bereiten Nodes** und stellt Agent- und Dashboard-Service rollierend (start-first) auf die
+   neue Version. Fehlt das Image auf einem Node, wird nichts umgestellt. Fortschritt und Protokoll sind live sichtbar;
+   das Ergebnis übernimmt nach dem Neustart die neue Instanz.
+4. **Probelauf:** lädt und prüft das Paket, spielt aber nichts ein.
+5. **Zurücknehmen:** stellt die vorherige Version wieder her (deren Image-Tag muss noch auf den Nodes vorhanden sein).
+
+Nur für Administratoren. Nutzt der Service ein Registry-Image (z. B. `registry.example.com/swarm-dashboard:latest`),
+gibt es stattdessen *Image aus Registry neu laden* (Tag erneut ziehen, rollierender Neustart). Die Services werden dabei
+auf den expliziten Versions-Tag (`swarm-dashboard:<version>`) gestellt.
 ---
 
 ## Image bauen & veröffentlichen
@@ -373,7 +393,9 @@ GitHub-Container-Registry (`ghcr.io`) ist nicht eingerichtet, da dafür der Toke
 | `DOCKER_SOCK` | Socket-Pfad (Agent, Trivy-Helfer) | `/var/run/docker.sock` |
 | `HELPER_IMAGE` | Image für Hilfs-Container (Volume-Kopie/-Größe/-Export) | `swarm-dashboard:latest` |
 | `TRIVY_IMAGE` · `TRIVY_CACHE_VOLUME` | Scanner-Image und Cache-Volume | `aquasec/trivy:latest` · `trivy-cache` |
-| `SELF_SERVICE` | Service-Name für das Self-Update | `swarmdash_dashboard` |
+| `SELF_SERVICE` | Fallback-Name des eigenen Services (normalerweise automatisch erkannt) | `swarmdash_dashboard` |
+| `UPDATE_REPO` | Standard-Repository für Updates | `kevinmomber/swarm-dashboard` |
+| `UPDATE_GITHUB_CLIENT_ID` | OAuth-App-Client-ID für die Browser-Anmeldung (optional) | – |
 | `DASHBOARD_CREATOR` | Anzeige „Ersteller" in Über & Version | Autor aus `package.json` |
 
 **Variablen der Stack-Datei** (von `docker stack deploy` ersetzt): `SWARMDASH_IMAGE` (Image für Dashboard
@@ -418,7 +440,7 @@ Alle Pfade unter `/api`; bei aktivierter Anmeldung mit `Authorization: Bearer <t
 | Endpoints | `GET/POST /endpoints` · `PUT/DELETE …/:id` · `POST …/test` · `GET …/inventory` · `GET …/:id/{containers,images,volumes,networks,capabilities}` |
 | Secret-Tresor | `GET /secret-vault/status` · `POST …/init` · `…/unlock` · `…/entry` · `…/passphrase` · `…/import` · `…/recreate` · `GET …/export` · `DELETE …/entry/:name` |
 | Git / GitOps / Registries | `GET/POST /git` · `POST …/:id/fetch` · `GET/POST /git/ops` · `PUT …/ops/:id` · `POST …/ops/:id/sync` · `GET/POST /registries` · `POST …/:id/test` |
-| System | `GET /system/version` · `POST …/check-update` · `…/update` |
+| System | `GET /system/version` · `POST …/check-update` · `…/update` (Registry) · `GET …/update/status` · `…/update/progress` · `PUT …/update/repo` · `POST …/update/check` · `…/update/apply` · `…/update/rollback` · `POST …/update/github/token` · `…/github/device/start` · `…/github/device/poll` · `DELETE …/update/github` |
 | Monitoring | `GET /monitoring/status` · `POST …/test` |
 | Auth | `GET /auth/status` · `POST …/login` · `GET/POST …/users` · `POST …/enable` · `…/password` |
 | Audit | `GET /audit` · `DELETE /audit` |

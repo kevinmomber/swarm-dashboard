@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import { docker, requireManager } from './docker.js';
 import { authConfigFor } from './registryauth.js';
 
@@ -9,15 +10,25 @@ export const VERSION = pkg.version;
 export const CREATOR = process.env.DASHBOARD_CREATOR || pkg.author || 'unbekannt';
 const SELF_SERVICE = process.env.SELF_SERVICE || 'swarmdash_dashboard';
 
-async function findSelfService() {
+/**
+ * Eigenen Swarm-Service ermitteln: bevorzugt über die Labels des eigenen Containers
+ * (Hostname = Container-ID), dann über SELF_SERVICE, zuletzt über das Image-Repository
+ * "swarm-dashboard". Keine Namens-Heuristik, damit nie ein fremder Service getroffen wird.
+ */
+export async function findSelfService() {
   const services = await docker.listServices();
-  return (
-    services.find((s) => s.Spec?.Name === SELF_SERVICE) ||
-    services.find((s) => /dashboard/i.test(s.Spec?.Name || '')) ||
-    null
-  );
+  try {
+    const c = await docker.getContainer(os.hostname()).inspect();
+    const id = c.Config?.Labels?.['com.docker.swarm.service.id'];
+    const own = id && services.find((s) => s.ID === id);
+    if (own) return own;
+  } catch { /* nicht im Container oder kein Zugriff */ }
+  const named = services.find((s) => s.Spec?.Name === SELF_SERVICE);
+  if (named) return named;
+  const base = (s) => (s.Spec?.TaskTemplate?.ContainerSpec?.Image || '').split('@')[0].replace(/:[^:/]*$/, '').split('/').pop();
+  const candidates = services.filter((s) => base(s) === 'swarm-dashboard' && !s.Spec?.Mode?.Global);
+  return candidates.length === 1 ? candidates[0] : null;
 }
-
 export async function systemInfo() {
   const info = await docker.info().catch(() => ({}));
   let image = null;

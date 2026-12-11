@@ -1254,7 +1254,7 @@ export async function imageImport(nodeId, req, res) {
 }
 
 /** Load a saved image tarball (from a local file path) onto one node. */
-async function loadTarToNode(nodeId, filePath) {
+export async function loadTarToNode(nodeId, filePath) {
   const base = await agentBaseForNode(nodeId);
   if (base) {
     const upstream = await fetch(`${base}/image-import`, {

@@ -30,6 +30,7 @@ import endpointsRouter from './routes/endpoints.js';
 import secretVaultRouter from './routes/secretvault.js';
 import tailscaleRouter from './routes/tailscale.js';
 import { auditMiddleware } from './audit.js';
+import { recoverOnStart } from './updater.js';
 import { applySchedule } from './backup.js';
 import { applyMonitoring } from './monitoring.js';
 import { startMetricsSampler } from './metricshistory.js';
@@ -328,6 +329,7 @@ server.listen(PORT, () => {
   console.log(`Docker-Endpoint: ${process.env.DOCKER_HOST || 'lokaler Socket/Pipe'}`);
   applySchedule().catch((e) => console.error('Scheduler-Init fehlgeschlagen:', e.message));
   applyMonitoring().catch((e) => console.error('Monitoring-Init fehlgeschlagen:', e.message));
+  recoverOnStart().catch((e) => console.error('Update-Status-Init fehlgeschlagen:', e.message));
   try { startMetricsSampler(); } catch (e) { console.error('Metrik-Sampler-Init fehlgeschlagen:', e.message); }
   try { applyGitopsSchedule(); } catch (e) { console.error('GitOps-Scheduler-Init fehlgeschlagen:', e.message); }
   applyBestPracticeSchedule().catch((e) => console.error('Best-Practice-Scheduler-Init fehlgeschlagen:', e.message));

@@ -105,7 +105,8 @@ done
 
 # --------------------------------------------------------------- GitHub
 if (-not $SkipGitHub) {
-  $notes = "Fertiges Docker-Image (docker load -i swarm-dashboard-latest.tar). Enthaelt die Tags swarm-dashboard:$Version und swarm-dashboard:latest. Stand: $(git rev-parse --short HEAD)."
+  $changes = (git log -6 --format='- %s' | Where-Object { $_ -notmatch 'Merge' }) -join "`n"
+  $notes = "Fertiges Docker-Image (docker load -i swarm-dashboard-latest.tar). Enthaelt die Tags swarm-dashboard:$Version und swarm-dashboard:latest. Stand: $(git rev-parse --short HEAD).`n`nLetzte Aenderungen:`n$changes"
   $title = "latest (v$Version)"
   gh release view latest --repo $GitHubRepo *> $null
   $exists = ($LASTEXITCODE -eq 0)

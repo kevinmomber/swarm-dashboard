@@ -120,6 +120,7 @@ const ADMIN_ONLY_WRITE = [
   /^\/api\/endpoints(\/|$)/,  // registering remote Docker roots = full host access
   /^\/api\/settings(\/|$)/,   // global configuration
   /^\/api\/proxy(\/|$)/,      // reverse-proxy stack
+  /^\/api\/system(\/|$)/,     // self-update / rollback of the dashboard
 ];
 
 /**

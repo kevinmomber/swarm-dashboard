@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_DIR } from './settings.js';
 import { verifyApiToken, looksLikeToken } from './apitokens.js';
+import { validateAccessToken } from './oidc.js';
 
 const FILE = path.join(DATA_DIR, 'auth.json');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12h
@@ -95,6 +96,8 @@ export async function verifyToken(token, ip) {
   const a = await load();
   if (looksLikeToken(token)) return verifyApiToken(token, ip);
   if (!token || !token.includes('.')) return null;
+  // Ein JWT (zwei Punkte) ist ein Access-Token des Identity Providers; Sitzungstoken haben genau einen Punkt.
+  if (token.split('.').length === 3) return validateAccessToken(token);
   const [body, sig] = token.split('.');
   const expect = crypto.createHmac('sha256', a.secret).update(body).digest('base64url');
   if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;

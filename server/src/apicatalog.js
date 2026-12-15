@@ -42,7 +42,7 @@ export function buildCatalog(apiRouter, query = '') {
     .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
   return {
     name: 'Swarm Dashboard API', version: VERSION, base: '/api',
-    auth: { scheme: 'Bearer', header: 'Authorization: Bearer <Token>', note: 'API-Token (sdt_…) unter Einstellungen → Authentifizierung erstellen. Die Rolle des Tokens begrenzt die Rechte.' },
+    auth: { scheme: 'Bearer', header: 'Authorization: Bearer <Token>', note: 'API-Token (sdt_…) unter Einstellungen → Authentifizierung erstellen; alternativ Access-Token des Identity Providers, wenn dort aktiviert. Die Rolle begrenzt die Rechte.' },
     roles: { viewer: 'nur lesen (GET)', operator: 'Änderungen an Services, Stacks, Containern usw.', admin: 'zusätzlich Einstellungen, PKI, Endpoints, Proxy' },
     notes: [
       'Antworten sind JSON; Fehler haben die Form {"error":"…"}.',

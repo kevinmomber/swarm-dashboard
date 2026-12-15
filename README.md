@@ -335,6 +335,12 @@ Client-Geheimnis wird nie angezeigt (`sso.json`, Rechte 0600), der Zustand liegt
    Rolle gilt, Gruppenpfade wie `/team/gruppe` werden auf den Namen gekürzt). Konten ohne passende Gruppe werden abgelehnt.
    Benutzer brauchen in ForestDir `sso-Activated=TRUE`.
 4. Die Abmeldung beendet auch die Sitzung beim Identity Provider. Lokale Konten bleiben als Notzugang erhalten.
+5. **Tokens des Identity Providers als Bearer** (optional, für Maschinenkonten und KI-Agenten): Mit dem Schalter akzeptiert die API
+   `Authorization: Bearer <Access-Token>` des Identity Providers, etwa aus dem Client-Credentials-Ablauf eines eigenen Clients.
+   Geprüft werden Signatur, Aussteller, Ablauf und Zielgruppe (`aud`, Standard die Client-ID des Dashboards, in Keycloak per
+   Audience-Mapper am Agent-Client); ID-Tokens werden abgelehnt. Die Rolle kommt aus dem Gruppen-Claim, das Dienstkonto des
+   Agent-Clients muss also in einer der Dashboard-Gruppen sein. Der Benutzer heißt `idp:<Name>` (Audit-Log); Zugangsdaten
+   (Benutzer, Tokens, SSO) lassen sich damit nicht verwalten.
 
 Anmeldungen und Fehlversuche stehen im Audit-Log (Benutzername, Rolle bzw. Grund).
 

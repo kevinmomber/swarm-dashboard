@@ -16,7 +16,7 @@ export default function SsoSettings() {
       setCfg(c);
       setForm((f) => f || {
         issuer: c.issuer, clientId: c.clientId, clientSecret: '', redirectUri: c.redirectUri, groupsClaim: c.groupsClaim,
-        roleMap: c.roleMap, label: c.label, caPem: '', enabled: c.enabled,
+        roleMap: c.roleMap, label: c.label, caPem: '', enabled: c.enabled, acceptBearer: c.acceptBearer, bearerAudience: c.bearerAudience,
       });
     } catch { /* nicht berechtigt */ }
   }, []);
@@ -108,6 +108,20 @@ export default function SsoSettings() {
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label>CA-Zertifikat des Identity Providers (PEM) {cfg.hasCa && <><Badge kind="ok">hinterlegt</Badge>{' '}<button className="btn sm" type="button" onClick={removeCa} disabled={busy !== ''}>Entfernen</button></>}</label>
           <textarea rows={3} className="mono" style={{ fontSize: 12 }} value={form.caPem} onChange={(e) => set('caPem', e.target.value)} placeholder={cfg.hasCa ? 'Neues Zertifikat einfügen, um es zu ersetzen' : '-----BEGIN CERTIFICATE-----  (nur nötig bei interner CA)'} />
+        </div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text)', cursor: 'pointer' }}>
+            <input type="checkbox" style={{ width: 'auto' }} checked={!!form.acceptBearer} onChange={(e) => set('acceptBearer', e.target.checked)} />
+            Tokens des Identity Providers als Bearer akzeptieren (Maschinenkonten, KI-Agenten)
+          </label>
+          <div className="help" style={{ marginTop: 4 }}>
+            Ein Agent holt sich beim Identity Provider ein Access-Token (z. B. Client-Credentials) und ruft damit die API auf. Das Token wird auf Signatur,
+            Aussteller, Ablauf und Zielgruppe geprüft, die Rolle kommt aus den Gruppen wie bei der Anmeldung (das Dienstkonto des Clients muss einer Gruppe
+            angehören, und der Client braucht den Gruppen-Claim). ID-Tokens werden abgelehnt, Aktionen erscheinen im Audit-Log als <span className="mono">idp:&lt;Name&gt;</span>.
+          </div>
+          {form.acceptBearer && (
+            <input style={{ marginTop: 6 }} value={form.bearerAudience} onChange={(e) => set('bearerAudience', e.target.value)} placeholder={`Zielgruppe (aud) des Tokens – leer = Client-ID${form.clientId ? ` (${form.clientId})` : ''}`} />
+          )}
         </div>
       </div>
 

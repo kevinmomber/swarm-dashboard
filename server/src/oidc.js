@@ -20,7 +20,7 @@ export const DEFAULT_ROLE_MAP = 'admin=swarmdash-admins;operator=swarmdash-opera
 const ALGS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384'];
 const STATE_TTL_MS = 10 * 60_000;
 const TICKET_TTL_MS = 60_000;
-const DEFAULTS = { enabled: false, issuer: '', clientId: '', clientSecret: '', redirectUri: '', groupsClaim: 'groups', roleMap: DEFAULT_ROLE_MAP, label: 'ForestDir', caPem: '' };
+const DEFAULTS = { enabled: false, issuer: '', clientId: '', clientSecret: '', redirectUri: '', groupsClaim: 'groups', roleMap: DEFAULT_ROLE_MAP, label: 'ForestDir', caPem: '', acceptBearer: false, bearerAudience: '' };
 
 export class SsoError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -65,7 +65,7 @@ export async function publicConfig() {
   const c = await load();
   return {
     enabled: c.enabled, issuer: c.issuer, clientId: c.clientId, hasSecret: Boolean(c.clientSecret), redirectUri: c.redirectUri,
-    groupsClaim: c.groupsClaim, roleMap: c.roleMap, label: c.label, hasCa: Boolean(c.caPem),
+    groupsClaim: c.groupsClaim, roleMap: c.roleMap, label: c.label, hasCa: Boolean(c.caPem), acceptBearer: Boolean(c.acceptBearer), bearerAudience: c.bearerAudience || '',
     configured: Boolean(c.issuer && c.clientId && c.clientSecret),
   };
 }
@@ -113,12 +113,18 @@ export async function saveConfig(patch) {
   }
   if (patch.label !== undefined) next.label = String(patch.label).trim().slice(0, 40) || 'ForestDir';
   if (patch.caPem !== undefined) next.caPem = String(patch.caPem).trim() ? validateCa(patch.caPem) : '';
+  if (patch.acceptBearer !== undefined) next.acceptBearer = Boolean(patch.acceptBearer);
+  if (patch.bearerAudience !== undefined) {
+    const v = String(patch.bearerAudience).trim();
+    if (v && !/^[\w.@:/-]{1,200}$/.test(v)) throw new SsoError('Ungültige Zielgruppe (Audience).');
+    next.bearerAudience = v;
+  }
   if (patch.enabled !== undefined) next.enabled = Boolean(patch.enabled);
   if (next.enabled && !(next.issuer && next.clientId && next.clientSecret)) {
     throw new SsoError('Zum Aktivieren werden Aussteller, Client-ID und Client-Geheimnis benötigt.');
   }
   cfg = next;
-  disc = null; jwks = null;
+  disc = null; jwks = null; bearerCache.clear();
   await persist();
   return publicConfig();
 }
@@ -199,32 +205,70 @@ function verifyJwtSignature(token, jwk, alg) {
   return jwk.kty === 'EC' && crypto.verify(hash, data, { key, dsaEncoding: 'ieee-p1363' }, sig);
 }
 
-export async function validateIdToken(token, nonce) {
+/** Gemeinsame Prüfung eines JWT: Verfahren, Signatur (JWKS), Aussteller und Ablauf. */
+async function verifySignedJwt(token) {
   const c = await load();
   const parts = String(token || '').split('.');
-  if (parts.length !== 3) throw new SsoError('Das ID-Token ist ungültig.');
+  if (parts.length !== 3) throw new SsoError('Das Token ist ungültig.');
   let header; let claims;
   try { header = JSON.parse(fromB64u(parts[0]).toString()); claims = JSON.parse(fromB64u(parts[1]).toString()); }
-  catch { throw new SsoError('Das ID-Token ist ungültig.'); }
-  if (!ALGS.includes(header.alg)) throw new SsoError('Das ID-Token ist mit einem nicht zugelassenen Verfahren signiert.');
+  catch { throw new SsoError('Das Token ist ungültig.'); }
+  if (!ALGS.includes(header.alg)) throw new SsoError('Das Token ist mit einem nicht zugelassenen Verfahren signiert.');
   let list = await keys(header.kid);
   let jwk = list.find((k) => (!header.kid || k.kid === header.kid) && (!k.use || k.use === 'sig'));
   if (!jwk) { list = await keys(header.kid, true); jwk = list.find((k) => (!header.kid || k.kid === header.kid) && (!k.use || k.use === 'sig')); }
-  if (!jwk) throw new SsoError('Unbekannter Signaturschlüssel im ID-Token.');
+  if (!jwk) throw new SsoError('Unbekannter Signaturschlüssel im Token.');
   let ok = false;
   try { ok = verifyJwtSignature(parts.join('.'), jwk, header.alg); } catch { ok = false; }
-  if (!ok) throw new SsoError('Die Signatur des ID-Tokens ist ungültig.');
+  if (!ok) throw new SsoError('Die Signatur des Tokens ist ungültig.');
   const now = Math.floor(Date.now() / 1000);
-  for (const k of ['exp', 'iat', 'sub', 'iss', 'aud']) if (claims[k] === undefined) throw new SsoError('Das ID-Token ist unvollständig.');
-  if (String(claims.iss).replace(/\/+$/, '') !== c.issuer) throw new SsoError('Das ID-Token stammt von einem anderen Aussteller.');
+  if (claims.exp === undefined || claims.iss === undefined) throw new SsoError('Das Token ist unvollständig.');
+  if (String(claims.iss).replace(/\/+$/, '') !== c.issuer) throw new SsoError('Das Token stammt von einem anderen Aussteller.');
+  if (Number(claims.exp) + 30 < now) throw new SsoError('Das Token ist abgelaufen.');
+  if (claims.nbf !== undefined && Number(claims.nbf) - 30 > now) throw new SsoError('Das Token ist noch nicht gültig.');
+  return claims;
+}
+
+export async function validateIdToken(token, nonce) {
+  const c = await load();
+  const claims = await verifySignedJwt(token);
+  const now = Math.floor(Date.now() / 1000);
+  for (const k of ['iat', 'sub', 'aud']) if (claims[k] === undefined) throw new SsoError('Das ID-Token ist unvollständig.');
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(c.clientId)) throw new SsoError('Das ID-Token ist nicht für dieses Dashboard ausgestellt.');
   if (aud.length > 1 && claims.azp !== c.clientId) throw new SsoError('Das ID-Token ist nicht für dieses Dashboard ausgestellt.');
-  if (Number(claims.exp) + 30 < now) throw new SsoError('Das ID-Token ist abgelaufen.');
   if (Number(claims.iat) - 30 > now) throw new SsoError('Das ID-Token ist noch nicht gültig.');
   const a = Buffer.from(String(claims.nonce || '')); const b = Buffer.from(nonce);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new SsoError('Das ID-Token passt nicht zu dieser Anmeldung (Nonce).');
   return claims;
+}
+
+/**
+ * Access-Token des Identity Providers als Bearer (Maschinenkonten, KI-Agenten): nur wenn aktiviert.
+ * Verlangt gültige Signatur, Aussteller, Ablauf, die konfigurierte Zielgruppe und eine Rolle aus den Gruppen.
+ * ID-Tokens werden abgelehnt. Liefert den Benutzerkontext oder null (nie eine Ausnahme).
+ */
+const bearerCache = new Map();
+export async function validateAccessToken(token) {
+  const c = await load();
+  if (!c.enabled || !c.acceptBearer || !c.issuer || !c.clientId || String(token || '').length > 8192) return null;
+  const key = crypto.createHash('sha256').update(token).digest('hex');
+  const hit = bearerCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.user;
+  try {
+    const claims = await verifySignedJwt(token);
+    if (claims.typ === 'ID') return null;
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes(c.bearerAudience || c.clientId)) return null;
+    const name = String(claims.preferred_username || claims.client_id || claims.azp || '').trim();
+    if (!name || name.length > 64 || !/^[\p{L}\p{N}._@-]+$/u.test(name)) return null;
+    const role = roleFor(groupsOf(claims, c.groupsClaim), parseRoleMap(c.roleMap));
+    if (!role) return null;
+    const user = { username: `idp:${name}`, role, via: 'idp' };
+    if (bearerCache.size > 200) bearerCache.clear();
+    bearerCache.set(key, { user, until: Math.min(Number(claims.exp) * 1000, Date.now() + 60_000) });
+    return user;
+  } catch { return null; }
 }
 
 /* ------------------------------- Anmeldeablauf ------------------------------ */

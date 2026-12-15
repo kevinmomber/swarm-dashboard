@@ -32,7 +32,7 @@ async function guardSessionAdmin(req, res, next) {
   const user = await verifyToken(bearer(req), clientIp(req));
   if (!user) return res.status(401).json({ error: 'Nicht authentifiziert' });
   if (user.role !== 'admin') return res.status(403).json({ error: 'Adminrecht erforderlich' });
-  if (user.via === 'token') return res.status(403).json({ error: 'Dafür ist eine Anmeldung als Administrator nötig. API-Tokens dürfen keine Zugangsdaten verwalten.' });
+  if (user.via === 'token' || user.via === 'idp') return res.status(403).json({ error: 'Dafür ist eine Anmeldung als Administrator nötig. API-Tokens und Tokens des Identity Providers dürfen keine Zugangsdaten verwalten.' });
   req.user = user;
   next();
 }
@@ -89,7 +89,7 @@ router.delete('/users/:username', guardSessionAdmin, async (req, res, next) => {
 
 router.post('/password', requireToken, async (req, res, next) => {
   try {
-    if (req.user.via === 'token' || req.user.via === 'sso') return res.status(400).json({ error: 'Das Kennwort dieses Zugangs wird nicht im Dashboard verwaltet.' });
+    if (req.user.via === 'token' || req.user.via === 'idp' || req.user.via === 'sso') return res.status(400).json({ error: 'Das Kennwort dieses Zugangs wird nicht im Dashboard verwaltet.' });
     const { username, password } = req.body || {};
     const target = username && req.user.role === 'admin' ? username : req.user.username;
     await changePassword(target, password);

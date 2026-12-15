@@ -258,6 +258,18 @@ async function writeJob(patch) {
   await writeFile(JOBFILE, JSON.stringify(job), 'utf8').catch(() => {});
   return job;
 }
+let lastPersist = 0;
+/** Fortschritt (0-100) und Detailtext; die Datei wird höchstens alle 700 ms geschrieben (außer bei orce). */
+async function prog(pct, detail, force = false) {
+  const j = await readJob();
+  job = { ...j, pct: Math.max(j.pct || 0, Math.min(100, Math.round(pct))), ...(detail !== undefined ? { detail } : {}) };
+  if (force || Date.now() - lastPersist > 700) {
+    lastPersist = Date.now();
+    await writeFile(JOBFILE, JSON.stringify(job), 'utf8').catch(() => {});
+  }
+}
+const mb = (n) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
+
 async function log(line, step) {
   const j = await readJob();
   const entry = `${new Date().toLocaleTimeString('de-DE')} ${line}`;
@@ -277,9 +289,9 @@ export async function progress() {
   const j = await readJob();
   if (j.state !== 'running' || j.step !== 'Dienst aktualisieren') return j;
   if (j.kind === 'apply' && VERSION === j.tag) {
-    await writeJob({ state: 'ok', finishedAt: new Date().toISOString(), message: `Version ${VERSION} läuft.` });
+    await writeJob({ state: 'ok', pct: 100, detail: '', finishedAt: new Date().toISOString(), message: `Version ${VERSION} läuft.` });
   } else if (j.kind === 'rollback' && VERSION === j.tag) {
-    await writeJob({ state: 'ok', finishedAt: new Date().toISOString(), message: `Zurückgesetzt auf Version ${VERSION}.` });
+    await writeJob({ state: 'ok', pct: 100, detail: '', finishedAt: new Date().toISOString(), message: `Zurückgesetzt auf Version ${VERSION}.` });
   } else {
     try {
       const { dash } = await services();
@@ -294,7 +306,7 @@ export async function progress() {
 
 /* -------------------------------- Download ----------------------------- */
 
-async function download(asset, token, file) {
+async function download(asset, token, file, onProgress) {
   // Mit Token über die API (private Repos), sonst direkter Download-Link. Auf die Weiterleitung folgen wir ohne Zugangsdaten.
   const first = token ? { url: asset.url, headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' } } : { url: asset.download, headers: {} };
   let res = await fetch(first.url, { headers: { 'User-Agent': 'swarm-dashboard', ...first.headers }, redirect: 'manual' });
@@ -307,6 +319,7 @@ async function download(asset, token, file) {
   const body = Readable.fromWeb(res.body);
   body.on('data', (c) => {
     size += c.length; hash.update(c);
+    onProgress?.(size);
     if (size > MAX_TAR) body.destroy(new UpdateError('Das Release-Paket ist größer als 600 MB und wird abgelehnt.', 502));
   });
   await pipeline(body, createWriteStream(file));
@@ -345,16 +358,22 @@ async function nodeIds() {
 async function run(tag, dryRun) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'swarmdash-update-'));
   const file = path.join(dir, ASSET_NAME);
+  // Gewichtung der Schritte an der Gesamtanzeige (Prozent); der Probelauf hat nur zwei Schritte.
+  const W = dryRun ? { dl: [0, 80], chk: [80, 100] } : { dl: [0, 50], chk: [50, 60], img: [60, 85], svc: [85, 100] };
+  const at = (r, f) => r[0] + (r[1] - r[0]) * Math.max(0, Math.min(1, f));
   try {
     const last = await lastCheck();
     if (!last?.asset) throw new UpdateError('Kein Release-Paket in der letzten Prüfung gefunden.');
     const s = await loadStore();
 
     await log(`Lade ${last.asset.name} (${(last.asset.size / 1048576).toFixed(0)} MB) …`, 'Download');
-    const { size, sha256 } = await download(last.asset, s.token, file);
+    const total = last.asset.size || 0;
+    const { size, sha256 } = await download(last.asset, s.token, file, (n) => prog(at(W.dl, total ? n / total : 0), `${mb(n)}${total ? ` von ${mb(total)}` : ''}`));
+    await prog(W.dl[1], '', true);
     await log(`${(size / 1048576).toFixed(0)} MB geladen, SHA-256 ${sha256.slice(0, 12)}…`);
 
     await log('Prüfe Paket …', 'Prüfung');
+    await prog(at(W.chk, 0.3), 'Prüfsumme und Inhalt', true);
     const expect = (last.asset.digest || '').replace(/^sha256:/, '');
     if (expect) {
       if (expect !== sha256) throw new UpdateError('Die Prüfsumme des Pakets stimmt nicht mit der von GitHub gemeldeten überein. Das Paket wird verworfen.', 502);
@@ -366,17 +385,26 @@ async function run(tag, dryRun) {
     const tags = manifest.flatMap((m) => m.RepoTags || []);
     if (!tags.includes(`swarm-dashboard:${tag}`)) throw new UpdateError(`Das Paket enthält das Image swarm-dashboard:${tag} nicht (enthalten: ${tags.join(', ') || 'keine Tags'}).`, 502);
     await log(`Image swarm-dashboard:${tag} im Paket gefunden.`);
+    await prog(W.chk[1], '', true);
 
     if (dryRun) {
-      await writeJob({ state: 'ok', finishedAt: new Date().toISOString(), message: 'Probelauf erfolgreich: Paket geladen und geprüft. Es wurde nichts eingespielt.' });
+      await writeJob({ state: 'ok', pct: 100, detail: '', finishedAt: new Date().toISOString(), message: 'Probelauf erfolgreich: Paket geladen und geprüft. Es wurde nichts eingespielt.' });
       return;
     }
 
     const nodes = await nodeIds();
     await log(`Lade das Image auf ${nodes.length} Node(s) …`, 'Image laden');
+    const totalBytes = Math.max(1, size * nodes.length);
+    let sent = 0;
+    let doneNodes = 0;
     const results = await Promise.all(nodes.map(async (n) => {
-      try { await loadTarToNode(n.id, file); return { ...n, ok: true }; } catch (e) { return { ...n, ok: false, error: e.message }; }
+      try {
+        await loadTarToNode(n.id, file, (b) => { sent += b; prog(at(W.img, sent / totalBytes), `${doneNodes} von ${nodes.length} Node(s) fertig · ${mb(sent)} von ${mb(totalBytes)}`); });
+        doneNodes += 1;
+        return { ...n, ok: true };
+      } catch (e) { return { ...n, ok: false, error: e.message }; }
     }));
+    await prog(W.img[1], '', true);
     for (const r of results) await log(r.ok ? `✓ ${r.name}` : `✗ ${r.name}: ${r.error}`);
     if (!results.some((r) => r.ok)) throw new UpdateError('Das Image konnte auf keinem Node geladen werden.', 502);
     const failed = results.filter((r) => !r.ok);
@@ -385,8 +413,9 @@ async function run(tag, dryRun) {
     const { dash, agent } = await services();
     const ref = `swarm-dashboard:${tag}`;
     await log('Stelle die Services um …', 'Dienst aktualisieren');
+    await prog(at(W.svc, 0.1), 'Agent-Service wird umgestellt', true);
     if (agent) { await setServiceImage(agent, ref); await log(`Agent-Service auf ${ref} gestellt.`); }
-    await writeJob({ switchedAt: new Date().toISOString() });
+    await writeJob({ switchedAt: new Date().toISOString(), pct: Math.round(at(W.svc, 0.5)), detail: 'Dashboard-Service wird umgestellt, der Neustart läuft' });
     await log(`Dashboard-Service auf ${ref} gestellt – rollierender Neustart (start-first), das Dashboard ist kurz nicht erreichbar.`);
     await setServiceImage(dash, ref);
   } finally {
@@ -401,7 +430,8 @@ export async function apply({ tag, dryRun = false }) {
   if (!last?.available || last.latest !== tag) throw new UpdateError('Es liegt keine passende Prüfung vor. Bitte zuerst auf Updates prüfen und die gefundene Version wählen.', 409);
   const j = await readJob();
   if (j.state === 'running') throw new UpdateError('Es läuft bereits eine Aktualisierung.', 409);
-  await writeJob({ state: 'running', kind: 'apply', tag, previous: VERSION, dryRun, step: 'Start', startedAt: new Date().toISOString(), finishedAt: null, switchedAt: null, message: '', log: [] });
+  const steps = dryRun ? ['Download', 'Prüfung'] : ['Download', 'Prüfung', 'Image laden', 'Dienst aktualisieren'];
+  await writeJob({ state: 'running', kind: 'apply', tag, previous: VERSION, dryRun, step: 'Start', steps, pct: 0, detail: 'Wird gestartet …', startedAt: new Date().toISOString(), finishedAt: null, switchedAt: null, message: '', log: [] });
   run(tag, dryRun).catch(async (e) => {
     await log(`Fehler: ${e.message}`);
     await writeJob({ state: 'failed', finishedAt: new Date().toISOString(), message: e.message });
@@ -418,11 +448,12 @@ export async function rollback() {
   if (!prev || j.dryRun) throw new UpdateError('Es gibt keine Aktualisierung, die zurückgenommen werden kann.', 409);
   try { await docker.getImage(`swarm-dashboard:${prev}`).inspect(); }
   catch { throw new UpdateError(`Das Image swarm-dashboard:${prev} ist auf diesem Node nicht mehr vorhanden (z. B. durch „Images aufräumen“). Rücknahme nicht möglich.`, 409); }
-  await writeJob({ state: 'running', kind: 'rollback', tag: prev, previous: j.tag, dryRun: false, step: 'Dienst aktualisieren', startedAt: new Date().toISOString(), finishedAt: null, message: '', log: [] });
+  await writeJob({ state: 'running', kind: 'rollback', tag: prev, previous: j.tag, dryRun: false, step: 'Dienst aktualisieren', steps: ['Dienst aktualisieren'], pct: 20, detail: 'Services werden zurückgestellt', startedAt: new Date().toISOString(), finishedAt: null, message: '', log: [] });
   (async () => {
     const { dash, agent } = await services();
     const ref = `swarm-dashboard:${prev}`;
     if (agent) { await setServiceImage(agent, ref); await log(`Agent-Service auf ${ref} gestellt.`); }
+    await writeJob({ pct: 50, detail: 'Dashboard-Service wird umgestellt, der Neustart läuft' });
     await log(`Dashboard-Service auf ${ref} gestellt – rollierender Neustart.`);
     await setServiceImage(dash, ref);
   })().catch(async (e) => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Badge, useToast, ago, bytes } from './ui.jsx';
+import ConfirmModal from './ConfirmModal.jsx';
 
 const fmt = (s) => (s ? new Date(s).toLocaleString('de-DE') : '–');
 
@@ -14,6 +15,7 @@ export default function UpdateSection({ isAdmin = true }) {
   const [job, setJob] = useState(null);
   const [lost, setLost] = useState(false);
   const [reg, setReg] = useState(null); // Ergebnis der Registry-Prüfung
+  const [ask, setAsk] = useState(null);
   const timer = useRef(null);
 
   const load = useCallback(async () => {
@@ -50,10 +52,13 @@ export default function UpdateSection({ isAdmin = true }) {
   const check = () => run('check', async () => { await api.post('/system/update/check'); await load(); });
   const saveRepo = () => run('repo', async () => { await api.put('/system/update/repo', { repo }); await load(); }, 'Repository gespeichert');
   const loginToken = () => run('login', async () => { await api.post('/system/update/github/token', { token }); setToken(''); await load(); }, 'Bei GitHub angemeldet');
-  const logout = async () => {
-    if (!confirm('GitHub-Anmeldung entfernen?\n\nBei einem privaten Repository ist danach keine Prüfung auf Updates mehr möglich.')) return;
-    await run('logout', async () => { await api.del('/system/update/github'); setDev(null); await load(); }, 'GitHub-Anmeldung entfernt');
-  };
+  const logout = () => setAsk({
+    title: 'GitHub-Anmeldung entfernen?',
+    text: 'Bei einem privaten Repository ist danach keine Prüfung auf Updates mehr möglich.',
+    label: 'Abmelden',
+    danger: true,
+    onConfirm: () => run('logout', async () => { await api.del('/system/update/github'); setDev(null); await load(); }, 'GitHub-Anmeldung entfernt'),
+  });
   const startDevice = () => run('device', async () => {
     const d = await api.post('/system/update/github/device/start');
     setDev(d);
@@ -71,34 +76,42 @@ export default function UpdateSection({ isAdmin = true }) {
     poll(d.interval);
   });
 
-  const apply = async (dryRun) => {
+  const apply = (dryRun) => {
     const l = st?.last;
     if (!l) return;
-    const msg = dryRun
-      ? `Probelauf für ${l.latest}: Das Paket wird geladen und geprüft, aber nichts eingespielt.`
-      : `Dashboard von ${st.current} auf ${l.latest} aktualisieren?\n\nDas Image wird auf alle Nodes geladen, Agent- und Dashboard-Service werden rollierend neu gestartet. Das Dashboard ist dabei kurz nicht erreichbar.`;
-    if (!confirm(msg)) return;
-    await run('apply', async () => {
-      await api.post('/system/update/apply', { tag: l.latest, dryRun });
-      setJob({ state: 'running', kind: 'apply', tag: l.latest, step: 'Start', log: [] });
-      watch();
-    }, dryRun ? 'Probelauf gestartet' : 'Aktualisierung gestartet');
+    setAsk({
+      title: dryRun ? `Probelauf für ${l.latest}` : `Auf ${l.latest} aktualisieren?`,
+      text: dryRun
+        ? 'Das Paket wird geladen und geprüft, aber nichts eingespielt.'
+        : [`Das Dashboard wird von ${st.current} auf ${l.latest} aktualisiert.`, 'Das Image wird auf alle Nodes geladen, Agent- und Dashboard-Service werden rollierend neu gestartet. Das Dashboard ist dabei kurz nicht erreichbar.'],
+      label: dryRun ? 'Probelauf starten' : 'Jetzt aktualisieren',
+      onConfirm: () => run('apply', async () => {
+        await api.post('/system/update/apply', { tag: l.latest, dryRun });
+        setJob({ state: 'running', kind: 'apply', tag: l.latest, dryRun, step: 'Start', steps: dryRun ? ['Download', 'Prüfung'] : ['Download', 'Prüfung', 'Image laden', 'Dienst aktualisieren'], pct: 0, detail: 'Wird gestartet …', log: [] });
+        watch();
+      }, dryRun ? 'Probelauf gestartet' : 'Aktualisierung gestartet'),
+    });
   };
 
-  const rollback = async () => {
-    if (!confirm(`Letzte Aktualisierung zurücknehmen?\n\nVersion ${job?.previous || '?'} wird wieder bereitgestellt.`)) return;
-    await run('rollback', async () => {
+  const rollback = () => setAsk({
+    title: 'Letzte Aktualisierung zurücknehmen?',
+    text: `Version ${job?.previous || '?'} wird wieder bereitgestellt.`,
+    label: 'Zurücknehmen',
+    danger: true,
+    onConfirm: () => run('rollback', async () => {
       await api.post('/system/update/rollback');
-      setJob({ state: 'running', kind: 'rollback', tag: job?.previous, step: 'Dienst aktualisieren', log: [] });
+      setJob({ state: 'running', kind: 'rollback', tag: job?.previous, step: 'Dienst aktualisieren', steps: ['Dienst aktualisieren'], pct: 20, detail: 'Services werden zurückgestellt', log: [] });
       watch();
-    }, 'Rücknahme gestartet');
-  };
+    }, 'Rücknahme gestartet'),
+  });
 
   const regCheck = () => run('regcheck', async () => setReg(await api.post('/system/check-update')));
-  const regUpdate = async () => {
-    if (!confirm('Dashboard-Service auf das neueste Image aus der Registry aktualisieren? Der Dienst startet dabei neu.')) return;
-    await run('regupdate', () => api.post('/system/update'), 'Update angestoßen — der Dienst rollt neu (start-first).');
-  };
+  const regUpdate = () => setAsk({
+    title: 'Image aus Registry neu laden?',
+    text: 'Der Dashboard-Service wird auf das neueste Image aus der Registry aktualisiert und startet dabei neu.',
+    label: 'Aktualisieren',
+    onConfirm: () => run('regupdate', () => api.post('/system/update'), 'Update angestoßen — der Dienst rollt neu (start-first).'),
+  });
 
   if (!st) return <div className="card section"><h2>Updates</h2><div className="help">Lade…</div></div>;
   const l = st.last;
@@ -190,7 +203,32 @@ export default function UpdateSection({ isAdmin = true }) {
             <Badge kind={stateKind}>{stateText}</Badge>
             {job.step && running && <span className="help">Schritt: {job.step}</span>}
           </div>
-          {lost && <div className="help">Das Dashboard startet gerade neu und ist kurz nicht erreichbar …</div>}
+          {(running || (job.steps || []).length > 0) && (job.steps || []).length > 0 && (() => {
+            const steps = job.steps;
+            const idx = steps.indexOf(job.step);
+            const pct = job.state === 'ok' ? 100 : Math.max(0, Math.min(100, job.pct || 0));
+            return (
+              <div className="upd-progress" style={{ marginTop: 8 }}>
+                <div className="upd-steps">
+                  {steps.map((s, i) => {
+                    const done = job.state === 'ok' || (idx >= 0 && i < idx);
+                    const cur = i === idx && job.state === 'running';
+                    const bad = i === idx && job.state === 'failed';
+                    return <span key={s} className={`upd-step ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${bad ? 'bad' : ''}`}>{done ? '✓' : bad ? '✗' : i + 1} {s}</span>;
+                  })}
+                </div>
+                <div className="upd-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                  <div className={`upd-fill ${job.state === 'failed' ? 'bad' : ''} ${running ? 'live' : ''}`} style={{ width: `${pct}%` }} />
+                </div>
+                <div className="help" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3 }}>
+                  <span>{lost ? 'Das Dashboard startet gerade neu …' : running ? (job.detail || job.step) : ''}</span>
+                  <span>{pct} %</span>
+                </div>
+              </div>
+            );
+          })()}
+          {lost && !(job.steps || []).length && <div className="help">Das Dashboard startet gerade neu und ist kurz nicht erreichbar …</div>}
+          {job.state === 'ok' && job.kind === 'apply' && !job.dryRun && <div className="help" style={{ marginTop: 4 }}>Bitte die Seite neu laden (Strg+F5), um die neue Oberfläche zu verwenden.</div>}
           {job.message && <div style={{ marginTop: 4 }}>{job.message}</div>}
           {(job.log || []).length > 0 && (
             <pre className="mono" style={{ maxHeight: 200, overflow: 'auto', fontSize: 11, margin: '6px 0 0', whiteSpace: 'pre-wrap', background: 'var(--bg-elev2)', border: '1px solid var(--border)', borderRadius: 8, padding: 10 }}>{job.log.slice(-40).join('\n')}</pre>
@@ -212,6 +250,7 @@ export default function UpdateSection({ isAdmin = true }) {
           </div>
         </div>
       )}
+      <ConfirmModal ask={ask} onClose={() => setAsk(null)} />
     </div>
   );
 }

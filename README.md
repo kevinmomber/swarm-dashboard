@@ -100,7 +100,8 @@ deren Zertifikat auf **jedem Node** im Docker-Daemon vertraut werden
 
 **Bequem in der Oberfläche:** *Einstellungen → Über & Version → Updates* → *Auf Updates prüfen* → *Auf <Version> aktualisieren*.
 Das Dashboard lädt das Release-Paket von GitHub, prüft SHA-256 und Image-Tag, lädt das Image auf alle Nodes und stellt
-Agent- und Dashboard-Service rollierend um; Fortschritt und Protokoll sind live sichtbar. Ein *Probelauf* prüft nur das Paket,
+Agent- und Dashboard-Service rollierend um. Vor dem Start erscheint eine eigene Sicherheitsabfrage (kein Browser-Dialog); während des Ablaufs zeigen
+Schrittleiste, Fortschrittsbalken (Prozent, übertragene MB, Nodes) und Protokoll den Stand live. Ein *Probelauf* prüft nur das Paket,
 *Letzte Aktualisierung zurücknehmen* stellt die vorherige Version wieder her. Details siehe [Über, Version & Updates](#über-version--updates).
 
 **Manuell:** Neues Release laden (Schritt 1–2) und beide Services mit **der Versionsnummer** aktualisieren

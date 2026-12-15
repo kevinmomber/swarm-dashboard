@@ -1254,13 +1254,22 @@ export async function imageImport(nodeId, req, res) {
 }
 
 /** Load a saved image tarball (from a local file path) onto one node. */
-export async function loadTarToNode(nodeId, filePath) {
+/** Lesestrom einer Datei; meldet die gelesenen Bytes (für Fortschrittsanzeigen). */
+function countedFileStream(filePath, onBytes) {
+  const rs = createReadStream(filePath);
+  if (!onBytes) return rs;
+  const counter = new Transform({ transform(chunk, _enc, cb) { onBytes(chunk.length); cb(null, chunk); } });
+  rs.on('error', (e) => counter.destroy(e));
+  return rs.pipe(counter);
+}
+
+export async function loadTarToNode(nodeId, filePath, onBytes) {
   const base = await agentBaseForNode(nodeId);
   if (base) {
     const upstream = await fetch(`${base}/image-import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-tar' },
-      body: Readable.toWeb(createReadStream(filePath)),
+      body: Readable.toWeb(countedFileStream(filePath, onBytes)),
       duplex: 'half',
     });
     const text = await upstream.text();
@@ -1271,7 +1280,7 @@ export async function loadTarToNode(nodeId, filePath) {
     }
     return text;
   }
-  const stream = await docker.loadImage(createReadStream(filePath));
+  const stream = await docker.loadImage(countedFileStream(filePath, onBytes));
   let out = '';
   await new Promise((resolve) => {
     stream.on('data', (d) => (out += d.toString()));

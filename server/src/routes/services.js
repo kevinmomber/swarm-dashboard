@@ -5,6 +5,7 @@ import { migrateServiceToNode, containerStatsOnNodes, volumeSizeOnNode } from '.
 import { containerNetworksOnNodes } from '../networkops.js';
 import { PROXY_LABEL, GROUP_LABEL, BACKUP_LABEL } from '../settings.js';
 import { authConfigFor } from '../registryauth.js';
+import { gpuRequestOf, clusterGpuKinds, applyGpuReservation, gpuUsage, GpuError } from '../gpusvc.js';
 
 const router = Router();
 
@@ -27,7 +28,7 @@ async function taskSummary() {
 router.get('/', async (req, res, next) => {
   try {
     await requireManager();
-    const [services, summary] = await Promise.all([docker.listServices(), taskSummary()]);
+    const [services, summary, usage] = await Promise.all([docker.listServices(), taskSummary(), gpuUsage().catch(() => ({ byService: new Map() }))]);
     res.json(
       services.map((s) => {
         const spec = s.Spec || {};
@@ -45,6 +46,11 @@ router.get('/', async (req, res, next) => {
           desired,
           running: sum.running,
           taskStates: sum.states,
+          gpu: (() => {
+            const req = gpuRequestOf(spec);
+            const vram = usage.byService.get(spec.Name) || 0;
+            return req || vram ? { kind: req?.kind || null, count: req?.count || 0, vramUsed: vram || null } : null;
+          })(),
           labels,
           backupTag: labels[BACKUP_LABEL] || null,
           proxy: labels[PROXY_LABEL] === 'true' || labels[PROXY_LABEL] === '1',
@@ -286,6 +292,7 @@ router.get('/:id/config', async (req, res, next) => {
       availability: n.Spec?.Availability,
       state: n.Status?.State,
     })).filter((n) => n.hostname);
+    const gpuKinds = await clusterGpuKinds().catch(() => []);
     res.json({
       id: info.ID,
       name: spec.Name,
@@ -307,6 +314,8 @@ router.get('/:id/config', async (req, res, next) => {
       placementNode,
       otherConstraints,
       availableNodes,
+      gpu: gpuRequestOf(spec),
+      gpuKinds,
     });
   } catch (err) {
     next(err);
@@ -386,6 +395,11 @@ router.post('/:id/edit', async (req, res, next) => {
       if (patch.cpuReservation !== undefined) { const v = nano(patch.cpuReservation); if (v) reservations.NanoCPUs = v; else delete reservations.NanoCPUs; }
       if (patch.memReservation !== undefined) { const v = bytes(patch.memReservation); if (v) reservations.MemoryBytes = v; else delete reservations.MemoryBytes; }
       spec.TaskTemplate.Resources = { Limits: limits, Reservations: reservations };
+    }
+    // GPU-Anforderung (Swarm generic resources): { kind, count } setzen, null entfernen.
+    if (patch.gpu !== undefined) {
+      try { applyGpuReservation(spec, patch.gpu, patch.gpu ? await clusterGpuKinds() : []); }
+      catch (e) { if (e instanceof GpuError) return res.status(400).json({ error: e.message }); throw e; }
     }
     // Placement: pin (or unpin) the service to a specific node via node.hostname.
     if (patch.placementNode !== undefined) {
@@ -487,6 +501,11 @@ router.get('/:id/placement', async (req, res, next) => {
       running.filter((t) => t.containerId).map((t) => ({ nodeId: t.node.id, containerId: t.containerId }))
     ).catch(() => ({}));
     for (const t of running) t.stats = (t.containerId && stats[t.containerId]) || null;
+    const gpuUse = await gpuUsage().catch(() => ({ byContainer: new Map() }));
+    for (const t of running) {
+      const id = (t.containerId || '').slice(0, 12);
+      t.gpuVram = (id && gpuUse.byContainer.get(id)) || null;
+    }
 
     // Networks: those configured on the service plus whatever the tasks are really
     // attached to (e.g. the implicit ingress network when ports are published).
@@ -545,7 +564,7 @@ router.get('/:id/placement', async (req, res, next) => {
         }))
     );
 
-    res.json({ service: name, tasks: running, volumes, networks, configs, secrets });
+    res.json({ service: name, tasks: running, volumes, networks, configs, secrets, gpu: gpuRequestOf(info.Spec) });
   } catch (err) {
     next(err);
   }

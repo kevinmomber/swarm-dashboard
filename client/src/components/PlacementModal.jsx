@@ -40,6 +40,7 @@ export default function PlacementModal({ service, onClose }) {
 
   const nodes = data ? [...new Set(data.tasks.map((t) => t.node.hostname))] : [];
   const volumes = data?.volumes || [];
+  const showGpu = Boolean(data?.gpu) || (data?.tasks || []).some((t) => t.gpuVram);
 
   return (
     <Modal title={`Platzierung & Ressourcen · ${service.name}`} onClose={onClose} wide
@@ -53,7 +54,7 @@ export default function PlacementModal({ service, onClose }) {
             {data.tasks.length} laufende(r) Task(s) auf {nodes.length} Node(s). Live-Werte, Aktualisierung alle 5&nbsp;s.
           </div>
           <table>
-            <thead><tr><th>Node</th><th>Rolle</th><th>Slot</th><th>CPU</th><th>RAM</th><th>Status</th><th>Seit</th></tr></thead>
+            <thead><tr><th>Node</th><th>Rolle</th><th>Slot</th><th>CPU</th><th>RAM</th>{showGpu && <th>GPU</th>}<th>Status</th><th>Seit</th></tr></thead>
             <tbody>
               {data.tasks.map((t) => (
                 <tr key={t.taskId}>
@@ -69,6 +70,7 @@ export default function PlacementModal({ service, onClose }) {
                   <td>{t.slot ?? '–'}</td>
                   <td><CpuCell stats={t.stats} /></td>
                   <td><RamCell stats={t.stats} /></td>
+                  {showGpu && <td>{t.gpuVram ? <span className="mono" style={{ fontSize: 12 }}>{bytes(t.gpuVram)} VRAM</span> : <span style={{ color: 'var(--text-dim)' }}>{data.gpu ? `${data.gpu.count}× ${data.gpu.kind}` : '–'}</span>}</td>}
                   <td><Badge kind={stateKind(t.state)}>{t.state}</Badge></td>
                   <td style={{ color: 'var(--text-dim)', fontSize: 12 }}>{t.timestamp ? ago(t.timestamp) : '–'}</td>
                 </tr>

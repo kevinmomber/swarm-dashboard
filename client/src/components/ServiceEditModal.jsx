@@ -35,6 +35,9 @@ export default function ServiceEditModal({ service, onClose, onDone }) {
   const [cpuRes, setCpuRes] = useState('');
   const [memRes, setMemRes] = useState('');
   const [placementNode, setPlacementNode] = useState('');
+  const [gpuKind, setGpuKind] = useState('');
+  const [gpuCount, setGpuCount] = useState('');
+  const [origGpu, setOrigGpu] = useState({ kind: '', count: '' });
   const [availableNodes, setAvailableNodes] = useState([]);
   const [tab, setTab] = useState('general');
   const [runtime, setRuntime] = useState(null); // { containerId, nodeId, image }
@@ -67,6 +70,9 @@ export default function ServiceEditModal({ service, onClose, onDone }) {
         setCpuRes(c.cpuReservation === '' || c.cpuReservation == null ? '' : String(c.cpuReservation));
         setMemRes(c.memReservation === '' || c.memReservation == null ? '' : String(c.memReservation));
         setPlacementNode(c.placementNode || '');
+        const gk = c.gpu?.kind || (c.gpuKinds || [])[0]?.kind || '';
+        setGpuKind(gk); setGpuCount(c.gpu ? String(c.gpu.count) : '');
+        setOrigGpu({ kind: c.gpu?.kind || '', count: c.gpu ? String(c.gpu.count) : '' });
         setAvailableNodes(c.availableNodes || []);
       })
       .catch((e) => alive && setErr(e.message));
@@ -99,6 +105,9 @@ export default function ServiceEditModal({ service, onClose, onDone }) {
       memReservation: memRes.trim(),
       placementNode: placementNode.trim(),
     };
+    if (gpuCount.trim() !== origGpu.count || (gpuCount.trim() && gpuKind !== origGpu.kind)) {
+      patch.gpu = Number(gpuCount) > 0 ? { kind: gpuKind, count: Number(gpuCount) } : null;
+    }
     if (cfg?.mode === 'replicated' && replicas !== '') patch.replicas = replicas;
     const argsTrim = argsText.trim();
     if (argsText !== origArgs) patch.args = argsTrim ? argsTrim.split(/\s+/) : [];
@@ -252,6 +261,30 @@ export default function ServiceEditModal({ service, onClose, onDone }) {
             <div className="help" style={{ marginTop: 4 }}>Leer lassen = kein Limit/keine Reservierung. Limit = harte Obergrenze, Reservierung = garantierte Mindestkapazität für die Platzierung.</div>
           </div>
           <div className="field">
+            <label>GPU-Anforderung</label>
+            {(cfg?.gpuKinds || []).length === 0 && !cfg?.gpu ? (
+              <div className="help">Kein Node im Cluster meldet GPU-Ressourcen. Voraussetzung: <span className="mono">node-generic-resources</span> in der <span className="mono">daemon.json</span> des Nodes (siehe Nodes → GPUs).</div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <div>
+                    <div className="help">Ressource</div>
+                    <select style={{ width: 200 }} value={gpuKind} onChange={(e) => setGpuKind(e.target.value)}>
+                      {[...new Set([...(cfg.gpuKinds || []).map((k) => k.kind), ...(cfg.gpu ? [cfg.gpu.kind] : [])])].map((k) => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <div className="help">Anzahl je Task</div>
+                    <input style={{ width: 100 }} type="number" min="0" max="64" value={gpuCount} onChange={(e) => setGpuCount(e.target.value)} placeholder="0 = keine" />
+                  </div>
+                </div>
+                <div className="help" style={{ marginTop: 4 }}>
+                  {(cfg.gpuKinds || []).map((k) => `${k.kind}: ${k.total} im Cluster (${k.nodes.map((n) => `${n.hostname} ×${n.count}`).join(', ')})`).join(' · ')}
+                  {' '}Der Scheduler platziert den Service nur auf Nodes mit freier GPU; ein Task läuft immer auf genau einem Node. 0 oder leer entfernt die Anforderung.
+                </div>
+              </>
+            )}
+          </div>          <div className="field">
             <label>Command / Args (optional)</label>
             <input value={argsText} onChange={(e) => setArgsText(e.target.value)} className="mono" placeholder="z. B. --flag wert" />
             <div className="help" style={{ marginTop: 4 }}>Unverändert lassen = Original beibehalten. Bei Änderung wird an Leerzeichen getrennt.</div>

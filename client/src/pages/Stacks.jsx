@@ -5,6 +5,7 @@ import { Badge, Modal, useToast, ago } from '../components/ui.jsx';
 import CodeEditor from '../components/CodeEditor.jsx';
 import StackDetailModal from '../components/StackDetailModal.jsx';
 import TemplateDetailModal from '../components/TemplateDetailModal.jsx';
+import GpuCheck from '../components/GpuCheck.jsx';
 
 const SAMPLE = `version: "3.8"
 services:
@@ -214,6 +215,7 @@ export default function Stacks() {
             <label>docker-compose.yml</label>
             <CodeEditor value={editor.compose} onChange={(v) => setEditor({ ...editor, compose: v })} minHeight={340} />
           </div>
+          <GpuCheck compose={editor.compose} />
           <p className="help">Deploy erfordert die Docker-CLI im Backend-Container. „Speichern" legt die Definition ohne Deploy ab.</p>
         </Modal>
       )}

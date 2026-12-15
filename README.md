@@ -336,6 +336,23 @@ ein Node für GPU-Services nicht vorbereitet ist (NVIDIA-Runtime fehlt, `default
 - Damit Swarm-Services GPUs anfordern können, braucht der Node in `/etc/docker/daemon.json` die NVIDIA-Runtime als
   `default-runtime` und `node-generic-resources` (z. B. `"NVIDIA-GPU=GPU-<uuid>"`). Das Dashboard zeigt den Stand an,
   richtet es aber nicht auf dem Host ein.
+**GPU-Anforderung für Services:** Im Service-Editor (*Services → Bearbeiten & Redeploy*) gibt es das Feld **GPU-Anforderung**
+(Ressource aus den Nodes des Clusters + Anzahl je Task). Es setzt die Swarm-Reservierung (`generic_resources`); der Scheduler
+platziert den Service nur auf einem Node mit freier GPU. Das Dashboard prüft vorher, ob die Ressource im Cluster existiert und
+ein einzelner Node so viele GPUs hat (ein Task läuft immer auf genau einem Node). In der Service-Liste zeigt ein Badge die
+Anforderung und den belegten GPU-Speicher, *Platzierung & Ressourcen* den VRAM je Task. Im **Stack-/Template-Editor** prüft der
+Abschnitt *GPU* die Compose-Datei (Anforderungen, nicht vorhandene Ressourcen, `NVIDIA_VISIBLE_DEVICES` ohne Reservierung) und
+kopiert einen fertigen `generic_resources`-Block:
+
+```yaml
+    deploy:
+      resources:
+        reservations:
+          generic_resources:
+            - discrete_resource_spec:
+                kind: 'NVIDIA-GPU'
+                value: 1
+```
 ### Über, Version & Updates
 
 Zeigt Version, Ersteller, Image, Service, Node und Docker-Version. Der Abschnitt **Updates** aktualisiert das Dashboard

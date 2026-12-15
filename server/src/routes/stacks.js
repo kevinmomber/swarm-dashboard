@@ -7,6 +7,7 @@ import yaml from 'js-yaml';
 import { docker, requireManager } from '../docker.js';
 import { loadStacks, saveStack, deleteStack, getStack, setDescription, addImage, getImage, removeImage, setImageCaption, IMAGE_TYPES } from '../stackstore.js';
 import express from 'express';
+import { clusterGpuKinds, analyzeCompose } from '../gpusvc.js';
 
 const router = Router();
 const NS_LABEL = 'com.docker.stack.namespace';
@@ -273,6 +274,17 @@ router.delete('/:name', async (req, res, next) => {
   }
 });
 
+/* ---- GPU-Prüfung einer Compose-Datei (Stack-/Template-Editor) ---- */
+router.post('/gpu-check', async (req, res, next) => {
+  try {
+    await requireManager();
+    const compose = req.body?.compose;
+    if (typeof compose !== 'string') return res.status(400).json({ error: 'compose erforderlich' });
+    let doc;
+    try { doc = yaml.load(compose); } catch (e) { return res.status(400).json({ error: `Ungültiges YAML: ${e.message}` }); }
+    res.json(analyzeCompose(doc, await clusterGpuKinds().catch(() => [])));
+  } catch (err) { next(err); }
+});
 /* ---- Saved stack definitions (compose stored in DATA_DIR) ---- */
 
 router.get('/saved', async (req, res, next) => {

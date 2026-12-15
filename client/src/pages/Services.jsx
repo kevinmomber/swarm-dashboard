@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useApi } from '../components/useApi.js';
-import { Badge, Modal, stateKind, short, useToast, Copy } from '../components/ui.jsx';
+import { Badge, Modal, stateKind, short, useToast, Copy, bytes } from '../components/ui.jsx';
 import LogViewer from '../components/LogViewer.jsx';
 import Console from '../components/Console.jsx';
 import TagModal from '../components/TagModal.jsx';
@@ -41,6 +41,7 @@ function ServiceTags({ s }) {
     <div className="pill-group">
       {s.backupTag && <Badge kind="ok">backup:{s.backupTag}</Badge>}
       {s.proxy && <Badge kind="info">proxy</Badge>}
+      {s.gpu && <Badge kind="warn">{`GPU${s.gpu.count ? ` ${s.gpu.count}×` : ''}${s.gpu.vramUsed ? ` · ${bytes(s.gpu.vramUsed)}` : ''}`}</Badge>}
       {s.group && <Badge kind="muted">{s.group}</Badge>}
     </div>
   );

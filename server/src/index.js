@@ -31,6 +31,7 @@ import secretVaultRouter from './routes/secretvault.js';
 import tailscaleRouter from './routes/tailscale.js';
 import { auditMiddleware } from './audit.js';
 import { recoverOnStart } from './updater.js';
+import { buildCatalog } from './apicatalog.js';
 import { applySchedule } from './backup.js';
 import { applyMonitoring } from './monitoring.js';
 import { startMetricsSampler } from './metricshistory.js';
@@ -62,6 +63,7 @@ api.use('/auth', authRouter);
 api.use(authGuard()); // everything below requires auth when enabled
 api.use(roleGuard()); // enforce viewer/operator/admin on mutating requests
 api.use(auditMiddleware()); // record mutating requests (after auth so actor is known)
+api.get('/catalog', (req, res) => res.json(buildCatalog(api, req.query.q)));
 api.use('/info', infoRouter);
 api.use('/nodes', nodesRouter);
 api.use('/services', servicesRouter);
@@ -141,9 +143,14 @@ server.on('upgrade', async (req, socket, head) => {
   }
   // Enforce auth for websockets when enabled (token via query param).
   if (await isEnabled()) {
-    const user = await verifyToken(url.searchParams.get('token'));
+    const user = await verifyToken(url.searchParams.get('token'), req.socket?.remoteAddress);
     if (!user) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      return socket.destroy();
+    }
+    // Eine Shell im Container ist keine reine Leseaktion: Viewer (auch Viewer-Tokens) dürfen sie nicht öffnen.
+    if (pathname === '/ws/exec' && user.role === 'viewer') {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       return socket.destroy();
     }
   }

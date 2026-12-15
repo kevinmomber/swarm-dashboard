@@ -73,18 +73,22 @@ export async function record({ method, path: pathname, actor, status, ms, ip }) 
  * for spotting brute-force attempts. The attempted username is stored as the
  * actor even on failure (forensics); passwords are never recorded.
  */
-export async function recordAuth({ event, username, status, ms, ip }) {
+export async function recordAuth({ event, username, status, ms, ip, detail }) {
   const ok = status >= 200 && status < 300;
   const labels = {
     login: ok ? 'Login erfolgreich' : 'Login fehlgeschlagen',
     logout: 'Logout',
+    'sso-login': ok ? 'SSO-Login erfolgreich' : 'SSO-Login fehlgeschlagen',
+    'sso-config': 'SSO-Einstellungen geändert',
+    'token-create': 'API-Token erstellt',
+    'token-revoke': 'API-Token widerrufen',
   };
   const list = await load();
   list.push({
     at: new Date().toISOString(),
     method: 'AUTH',
     path: `/auth/${event}`,
-    action: labels[event] || `Auth ${event}`,
+    action: (labels[event] || `Auth ${event}`) + (detail ? ` – ${String(detail).slice(0, 120)}` : ''),
     actor: username || 'anonymous',
     status,
     ms: ms ?? null,

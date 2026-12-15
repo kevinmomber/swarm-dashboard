@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { api, setToken, getToken } from '../api.js';
+import { api, apiUrl, setToken, getToken } from '../api.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 
-function Login({ onLogin, onDone }) {
+function Login({ onLogin, onDone, sso, initialError }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [err, setErr] = useState(null);
+  const [err, setErr] = useState(initialError || null);
   const [busy, setBusy] = useState(false);
   const [welcome, setWelcome] = useState(null);
 
@@ -60,6 +60,14 @@ function Login({ onLogin, onDone }) {
         <button className="btn primary" style={{ width: '100%' }} disabled={busy}>
           {busy ? 'Anmelden…' : 'Anmelden'}
         </button>
+        {sso?.enabled && (
+          <>
+            <div className="login-or"><span>oder</span></div>
+            <a className="btn login-sso" href={apiUrl('/auth/oidc/login')}>
+              <span aria-hidden="true">🔐</span> Anmelden mit {sso.label}
+            </a>
+          </>
+        )}
       </form>
     </div>
   );
@@ -69,10 +77,23 @@ export function AuthProvider({ children }) {
   const [enabled, setEnabled] = useState(false);
   const [user, setUser] = useState(null);
   const [entered, setEntered] = useState(false);
+  const [sso, setSso] = useState(null);
+  const [ssoError, setSsoError] = useState(null);
 
   const bootstrap = useCallback(async () => {
     try {
+      // Rückkehr vom Identity Provider: Ticket gegen die Sitzung tauschen oder Fehler anzeigen.
+      const qs = new URLSearchParams(window.location.search);
+      const ticket = qs.get('sso');
+      const ssoErr = qs.get('sso_error');
+      if (ticket || ssoErr) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+      if (ssoErr) setSsoError(ssoErr);
+      if (ticket) {
+        try { const r = await api.post('/auth/oidc/ticket', { ticket }); setToken(r.token); setEntered(true); }
+        catch (e) { setSsoError(e.message); }
+      }
       const st = await api.get('/auth/status');
+      setSso(st.sso || null);
       setEnabled(st.enabled);
       if (st.enabled && getToken()) {
         try { const me = await api.get('/auth/me'); setUser(me.user); }
@@ -99,16 +120,20 @@ export function AuthProvider({ children }) {
     setUser(r.user);
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    const viaSso = user?.via === 'sso';
     api.post('/auth/logout').catch(() => {});
     setToken(null);
     setEntered(false);
     setUser(null);
-  }, []);
+    if (viaSso) { // auch die Sitzung beim Identity Provider beenden
+      try { const r = await api.get('/auth/oidc/logout-url'); if (r.url) window.location.assign(r.url); } catch { /* lokal abgemeldet */ }
+    }
+  }, [user]);
 
   const value = { enabled, user, login, logout, refresh: bootstrap };
 
   if (!ready) return <div className="spinner" style={{ marginTop: '20vh' }}>Lade…</div>;
-  if (enabled && !user) return <AuthCtx.Provider value={value}><Login onLogin={login} onDone={finishLogin} /></AuthCtx.Provider>;
+  if (enabled && !user) return <AuthCtx.Provider value={value}><Login onLogin={login} onDone={finishLogin} sso={sso} initialError={ssoError} /></AuthCtx.Provider>;
   return <AuthCtx.Provider value={value}>{entered ? <div className="app-enter">{children}</div> : children}</AuthCtx.Provider>;
 }

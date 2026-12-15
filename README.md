@@ -130,7 +130,7 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 | **Images** | Alle Images je Node, Löschen/Prune/Pull, Download/Upload, **integrierter Builder** (BuildKit, Push in Registry) |
 | **Ressourcen** | **Netzwerke anlegen/bearbeiten/löschen** (overlay, macvlan, ipvlan, IPv6), Volumes (Dateibrowser, Duplizieren, Export/Import, Migration), Bind-Mount-Analyse, Secrets (inkl. Rotation), Configs |
 | **Security** | Trivy-CVE-Scan aller Images mit Score, Best-Practice-Prüfung (Docker-/Host-Härtung) mit Verlauf und Zeitplan, interne **PKI** |
-| **Einstellungen** | Erscheinungsbild (7 Themes) · Über & Version/Updates (GitHub) · Authentifizierung (Rollen) · Monitoring · Registries & Git · GitOps · Docker-Endpoints · Reverse Proxy (Traefik/nginx) · Tailscale/DockTail · Backup · Secret-Tresor · Audit-Log |
+| **Einstellungen** | Erscheinungsbild (7 Themes) · Über & Version/Updates (GitHub) · Authentifizierung (Rollen, **SSO**, **API-Tokens**) · Monitoring · Registries & Git · GitOps · Docker-Endpoints · Reverse Proxy (Traefik/nginx) · Tailscale/DockTail · Backup · Secret-Tresor · Audit-Log |
 | **Global** | Befehlspalette **Strg/Cmd + K** (Seiten, Services, Tasks, Volumes, Images, Nodes) · Themes: System, Dark, Light, Glass (Liquid-Glass-Stil), Glass Dark, Midnight, Nord |
 
 ---
@@ -319,6 +319,39 @@ Das **Audit-Log** (Einstellungen) protokolliert alle ändernden API-Aufrufe (Ben
 sowie **erfolgreiche und fehlgeschlagene Anmeldungen** (Passwörter nie). Filter nach Log-Pfad und Freitext; Ringpuffer
 mit den letzten 1000 Einträgen.
 
+### Single Sign-on (ForestDir / OpenID Connect)
+
+Zusätzlich zur lokalen Anmeldung bietet *Einstellungen → Authentifizierung → Single Sign-on* die Anmeldung per **OpenID Connect**,
+vorgesehen für den Identity Provider von **ForestDir** (Keycloak), geeignet für jeden OIDC-Anbieter. Ablauf: Authorization Code
+mit **PKCE**, vertraulicher Client; das ID-Token wird auf Signatur (JWKS, RS/PS/ES), Aussteller, Zielgruppe, Ablauf und Nonce
+geprüft, `alg=none` wird abgelehnt. Das Dashboard stellt danach dieselbe Sitzung aus wie bei der lokalen Anmeldung. Das
+Client-Geheimnis wird nie angezeigt (`sso.json`, Rechte 0600), der Zustand liegt in einem kurzlebigen, signierten Cookie.
+
+1. In ForestDir (*Single Sign-on → Anwendungen*) einen OIDC-Client anlegen: vertraulich, Authorization Code mit PKCE, Redirect-URI
+   wie im Dashboard angezeigt (`https://<dashboard>/api/auth/oidc/callback`, hinter einem Proxy mit Pfadpräfix samt Präfix).
+2. Aussteller (`https://<idp>/realms/opendir`), Client-ID und Geheimnis eintragen; bei interner CA deren Zertifikat (PEM) einfügen;
+   *Verbindung prüfen*, dann aktivieren.
+3. **Rollen aus Gruppen:** Standard `admin=swarmdash-admins;operator=swarmdash-operators;viewer=swarmdash-viewers` (änderbar, höchste
+   Rolle gilt, Gruppenpfade wie `/team/gruppe` werden auf den Namen gekürzt). Konten ohne passende Gruppe werden abgelehnt.
+   Benutzer brauchen in ForestDir `sso-Activated=TRUE`.
+4. Die Abmeldung beendet auch die Sitzung beim Identity Provider. Lokale Konten bleiben als Notzugang erhalten.
+
+Anmeldungen und Fehlversuche stehen im Audit-Log (Benutzername, Rolle bzw. Grund).
+
+### API-Tokens für KI-Agenten und Automatisierung
+
+Unter *Einstellungen → Authentifizierung → API-Tokens* erzeugen Administratoren Tokens (`sdt_…`) für KI-Agenten, Skripte und Werkzeuge:
+
+- **Rolle** (`viewer` nur lesen, `operator`, `admin`) und **Laufzeit** (7 Tage bis unbegrenzt) je Token; jederzeit widerrufbar.
+- Das Token wird **einmalig** angezeigt, gespeichert wird nur der SHA-256-Hash (`api-tokens.json`, Rechte 0600).
+- Aufruf: `Authorization: Bearer sdt_…` an die normale API, auch für WebSockets (`?token=`). Eine Shell im Container (`/ws/exec`) bleibt
+  Operatoren und Administratoren vorbehalten, auch für Viewer-Tokens.
+- **Audit:** Aktionen erscheinen als `token:<Name>`; Erstellen und Widerrufen werden protokolliert; Liste zeigt letzte Nutzung (Zeit, IP) und Aufrufe.
+- Tokens können **keine Zugangsdaten verwalten** (Benutzer, Tokens, SSO, Authentifizierung ein/aus), auch nicht mit Rolle `admin`.
+- `GET /api/catalog` liefert die API als maschinenlesbare Liste (Methode, Pfad, Mindestrolle) und eignet sich als Werkzeugbeschreibung für KI-Agenten
+  (`?q=services` filtert). Beispiel: `curl -H "Authorization: Bearer sdt_…" https://<dashboard>/api/catalog`.
+
+Empfehlung für KI-Agenten: `viewer` für Auswertungen, `operator` nur bei Bedarf, kurze Laufzeit. Tokens wirken nur bei aktiver Authentifizierung.
 ### GPUs
 
 Der Agent erkennt auf jedem Node GPUs von NVIDIA, AMD und Intel (PCI-Klasse „Anzeige/3D“, ohne Geräterechte) und zeigt sie
@@ -475,9 +508,10 @@ Alle Pfade unter `/api`; bei aktivierter Anmeldung mit `Authorization: Bearer <t
 | Endpoints | `GET/POST /endpoints` · `PUT/DELETE …/:id` · `POST …/test` · `GET …/inventory` · `GET …/:id/{containers,images,volumes,networks,capabilities}` |
 | Secret-Tresor | `GET /secret-vault/status` · `POST …/init` · `…/unlock` · `…/entry` · `…/passphrase` · `…/import` · `…/recreate` · `GET …/export` · `DELETE …/entry/:name` |
 | Git / GitOps / Registries | `GET/POST /git` · `POST …/:id/fetch` · `GET/POST /git/ops` · `PUT …/ops/:id` · `POST …/ops/:id/sync` · `GET/POST /registries` · `POST …/:id/test` |
+| Auth | `GET /auth/status` · `POST …/login` · `GET …/me` · `GET/POST …/users` · `POST …/enable` · `…/password` · SSO: `GET …/oidc/login` · `…/oidc/callback` · `POST …/oidc/ticket` · `GET/PUT …/oidc/admin` · `POST …/oidc/admin/test` · Tokens: `GET/POST …/tokens` · `DELETE …/tokens/:id` |
+| API-Katalog | `GET /catalog` (alle Endpunkte mit Mindestrolle, `?q=` filtert) |
 | System | `GET /system/version` · `POST …/check-update` · `…/update` (Registry) · `GET …/update/status` · `…/update/progress` · `PUT …/update/repo` · `POST …/update/check` · `…/update/apply` · `…/update/rollback` · `POST …/update/github/token` · `…/github/device/start` · `…/github/device/poll` · `DELETE …/update/github` |
 | Monitoring | `GET /monitoring/status` · `POST …/test` |
-| Auth | `GET /auth/status` · `POST …/login` · `GET/POST …/users` · `POST …/enable` · `…/password` |
 | Audit | `GET /audit` · `DELETE /audit` |
 | WebSocket | `WS /ws/logs?service=ID&tail=N` · `WS /ws/exec?service=ID&shell=/bin/sh` · `WS /ws/events` |
 | Node-Agent (Port 9787, intern) | `GET /health` · `/metrics` · `/host-audit` · `/containers` · `/images` · `/volumes` · `/volume-usage` · `/volume-size` · `/container-stats` · `POST /net-op` · `POST /volume-action` · `POST /trivy-scan` · Export/Exec u. a. |

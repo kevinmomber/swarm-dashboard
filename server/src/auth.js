@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_DIR } from './settings.js';
+import { verifyApiToken, looksLikeToken } from './apitokens.js';
 
 const FILE = path.join(DATA_DIR, 'auth.json');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12h
@@ -83,10 +84,16 @@ function sign(payload) {
 }
 export async function issueToken(user) {
   await load();
-  return sign({ username: user.username, role: user.role, exp: Date.now() + TOKEN_TTL_MS });
+  return sign({ username: user.username, role: user.role, via: user.via || 'local', display: user.display || undefined, exp: Date.now() + TOKEN_TTL_MS });
 }
-export async function verifyToken(token) {
+
+/** Geheimnis für kurzlebige signierte Werte (z. B. SSO-Zustand). */
+export async function sessionSecret() {
+  return (await load()).secret;
+}
+export async function verifyToken(token, ip) {
   const a = await load();
+  if (looksLikeToken(token)) return verifyApiToken(token, ip);
   if (!token || !token.includes('.')) return null;
   const [body, sig] = token.split('.');
   const expect = crypto.createHmac('sha256', a.secret).update(body).digest('base64url');
@@ -94,7 +101,7 @@ export async function verifyToken(token) {
   let p;
   try { p = JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { return null; }
   if (!p.exp || p.exp < Date.now()) return null;
-  return { username: p.username, role: p.role };
+  return { username: p.username, role: p.role, via: p.via || 'local', display: p.display };
 }
 
 /* -------- Express middleware -------- */
@@ -103,19 +110,21 @@ export function authGuard() {
     if (!(await isEnabled())) return next();
     const h = req.headers.authorization || '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : null;
-    const user = await verifyToken(token);
+    const user = await verifyToken(token, clientIpOf(req));
     if (!user) return res.status(401).json({ error: 'Nicht authentifiziert' });
     req.user = user;
     next();
   };
 }
+
+export const clientIpOf = (req) => (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').toString().split(',')[0].trim().replace(/^::ffff:/, '') || null;
 export function requireAdmin(req, res, next) {
   if (req.user && req.user.role !== 'admin') return res.status(403).json({ error: 'Adminrecht erforderlich' });
   next();
 }
 
 // Paths only an admin may mutate (operators are blocked here).
-const ADMIN_ONLY_WRITE = [
+export const ADMIN_ONLY_WRITE = [
   /^\/api\/pki(\/|$)/,        // internal CA / certificates
   /^\/api\/endpoints(\/|$)/,  // registering remote Docker roots = full host access
   /^\/api\/settings(\/|$)/,   // global configuration

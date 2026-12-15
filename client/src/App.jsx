@@ -53,7 +53,7 @@ function UserBox() {
         <span style={{ fontWeight: 600 }}>{user.username}</span>
         <button className="btn sm" onClick={logout}>Abmelden</button>
       </div>
-      <div style={{ marginTop: 4 }}><span className={`badge ${roleKind}`}>{user.role}</span></div>
+      <div style={{ marginTop: 4 }}><span className={`badge ${roleKind}`}>{user.role}</span>{user.via === 'sso' && <span className="badge info" style={{ marginLeft: 6 }}>SSO</span>}</div>
     </div>
   );
 }

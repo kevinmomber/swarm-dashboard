@@ -5,7 +5,7 @@ const TOKEN_KEY = 'swarmdash.token';
 // '/swarmdash' when Traefik serves this app under a stripped sub-path). All
 // absolute /api and /ws URLs are prefixed with it so they route correctly.
 const BASE = (typeof window !== 'undefined' && window.__BASE_PREFIX__) || '';
-const apiUrl = (path) => `${BASE}/api${path}`;
+export const apiUrl = (path) => `${BASE}/api${path}`;
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));

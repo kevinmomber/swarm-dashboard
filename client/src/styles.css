@@ -487,3 +487,7 @@ select option, select optgroup { background: var(--option-bg, var(--bg-elev)); c
 .tpl-img-ph { color: var(--text-dim); }
 .tpl-thumb input { font-size: 12px; padding: 5px 8px; }
 .tpl-thumb-foot { display: flex; justify-content: space-between; align-items: center; }
+/* Anmeldeseite: SSO */
+.login-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; color: var(--text-dim); font-size: 12px; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.login-sso { width: 100%; justify-content: center; }

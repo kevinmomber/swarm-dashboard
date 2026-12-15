@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { api } from '../api.js';
 import { Badge, useToast } from './ui.jsx';
 import { useAuth } from './auth.jsx';
+import SsoSettings from './SsoSettings.jsx';
+import ApiTokens from './ApiTokens.jsx';
 
 export default function AuthSection() {
   const toast = useToast();
@@ -54,6 +56,7 @@ export default function AuthSection() {
   };
 
   return (
+    <>
     <div className="card section">
       <h2>Authentifizierung</h2>
       <div className="desc">Lokale Benutzerverwaltung. Ohne Benutzer ist das Dashboard offen erreichbar.</div>
@@ -106,7 +109,7 @@ export default function AuthSection() {
         </div>
       </div>
 
-      {enabled && user && (
+      {enabled && user && user.via !== 'sso' && (
         <div className="form-row" style={{ marginTop: 6 }}>
           <div className="rl"><div className="t">Eigenes Passwort ändern</div><div className="h">Angemeldet als {user.username}</div></div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -116,5 +119,8 @@ export default function AuthSection() {
         </div>
       )}
     </div>
+    <SsoSettings />
+    <ApiTokens />
+    </>
   );
 }

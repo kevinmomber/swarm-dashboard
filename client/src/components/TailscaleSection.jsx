@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { api } from '../api.js';
 import { useApi } from './useApi.js';
 import { Badge, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const DEF = {
   enable: false, image: 'tailscale/tailscale:latest', docktailImage: 'ghcr.io/marvinvr/docktail:latest',
@@ -62,7 +63,7 @@ export default function TailscaleSection() {
   };
 
   const remove = async (purge) => {
-    if (!window.confirm(purge ? 'Stack entfernen UND den Tailscale-State (Node-Identität) löschen?' : 'Tailscale/DockTail-Stack entfernen? (State-Volume bleibt erhalten.)')) return;
+    if (!await askConfirm(purge ? 'Stack entfernen UND den Tailscale-State (Node-Identität) löschen?' : 'Tailscale/DockTail-Stack entfernen? (State-Volume bleibt erhalten.)')) return;
     setBusy(true);
     try { const r = await api.del(`/tailscale/stack${purge ? '?purgeState=true' : ''}`); toast(`Stack entfernt${r.purged ? ' + State gelöscht' : ''}`); reloadStatus(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }

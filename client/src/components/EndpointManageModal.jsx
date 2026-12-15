@@ -4,6 +4,7 @@ import { Modal, Badge, bytes, ago, useToast } from './ui.jsx';
 import TabBar from './TabBar.jsx';
 
 /** Manage a single (remote or local) Docker endpoint: containers, images, volumes. */
+import { askConfirm } from './ConfirmModal.jsx';
 export default function EndpointManageModal({ endpoint, onClose }) {
   const toast = useToast();
   const ro = endpoint.readOnly;
@@ -29,12 +30,12 @@ export default function EndpointManageModal({ endpoint, onClose }) {
     () => api.post(`/endpoints/${endpoint.id}/containers/${c.id}/${action}`),
     `${c.name}: ${action}`,
   );
-  const rmImage = (im) => {
-    if (!window.confirm(`Image ${(im.repoTags[0] || im.id)} entfernen?`)) return;
+  const rmImage = async (im) => {
+    if (!await askConfirm(`Image ${(im.repoTags[0] || im.id)} entfernen?`)) return;
     act(() => api.del(`/endpoints/${endpoint.id}/images/${encodeURIComponent(im.id)}?force=true`), 'Image entfernt');
   };
-  const rmVolume = (v) => {
-    if (!window.confirm(`Volume ${v.name} entfernen?`)) return;
+  const rmVolume = async (v) => {
+    if (!await askConfirm(`Volume ${v.name} entfernen?`)) return;
     act(() => api.del(`/endpoints/${endpoint.id}/volumes/${encodeURIComponent(v.name)}`), 'Volume entfernt');
   };
 

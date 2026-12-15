@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Badge, Copy, useToast, ago } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const ROLE_HELP = {
   viewer: 'nur lesen (Auswertungen, Fragen zum Cluster)',
@@ -37,7 +38,7 @@ export default function ApiTokens() {
   };
 
   const revoke = async (t) => {
-    if (!confirm(`Token „${t.name}“ widerrufen?\n\nAnwendungen, die es nutzen, verlieren sofort den Zugriff.`)) return;
+    if (!await askConfirm(`Token „${t.name}“ widerrufen?\n\nAnwendungen, die es nutzen, verlieren sofort den Zugriff.`)) return;
     setBusy(true);
     try { await api.del(`/auth/tokens/${t.id}`); toast('Token widerrufen'); await load(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }

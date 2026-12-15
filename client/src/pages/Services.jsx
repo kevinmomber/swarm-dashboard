@@ -9,6 +9,7 @@ import PlacementModal from '../components/PlacementModal.jsx';
 import ServiceEditModal from '../components/ServiceEditModal.jsx';
 import MigrateModal from '../components/MigrateModal.jsx';
 import Dropdown from '../components/Dropdown.jsx';
+import { askConfirm } from '../components/ConfirmModal.jsx';
 
 function ReplicaCell({ s }) {
   if (s.mode === 'global') return <Badge kind="info">global</Badge>;
@@ -103,7 +104,7 @@ export default function Services() {
   };
 
   const remove = async (s) => {
-    if (!confirm(`Service "${s.name}" wirklich entfernen?`)) return;
+    if (!await askConfirm(`Service "${s.name}" wirklich entfernen?`)) return;
     try { await api.del(`/services/${s.id}`); toast(`${s.name} entfernt`); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };
@@ -111,7 +112,7 @@ export default function Services() {
   const exportSvc = (s) => { toast(`Export von ${s.name} wird erstellt…`); download(`/services/${s.id}/export`); };
 
   const rollback = async (s) => {
-    if (!window.confirm(`Service „${s.name}" auf die vorherige Version zurückrollen?`)) return;
+    if (!await askConfirm(`Service „${s.name}" auf die vorherige Version zurückrollen?`)) return;
     try {
       const r = await api.post(`/services/${s.id}/rollback`);
       toast(`${s.name} zurückgerollt${r.image ? ` (${r.image})` : ''}`);

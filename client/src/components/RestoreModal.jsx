@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api, postSSE } from '../api.js';
 import { Modal, Badge, bytes, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 export default function RestoreModal({ onClose }) {
   const toast = useToast();
@@ -29,7 +30,7 @@ export default function RestoreModal({ onClose }) {
     const entry = archives[volume];
     const targetNode = nodeSel[volume] || entry.nodeId || '';
     const nodeLabel = nodes.find((n) => n.id === targetNode)?.hostname || entry.hostname || 'Manager';
-    if (!confirm(`"${file}" in Volume "${volume}" auf Node „${nodeLabel}" zurückspielen?${clean ? ' Volume wird zuvor geleert!' : ''}`)) return;
+    if (!await askConfirm(`"${file}" in Volume "${volume}" auf Node „${nodeLabel}" zurückspielen?${clean ? ' Volume wird zuvor geleert!' : ''}`)) return;
     setBusy(true);
     try {
       await api.post('/backup/restore', { volume, file, clean, nodeId: targetNode || null });
@@ -52,7 +53,7 @@ export default function RestoreModal({ onClose }) {
   const restoreSpecOnly = async (svc) => {
     const file = latestSpecFile(svc);
     if (!file) return toast('Bitte eine Spec-Version wählen', 'err');
-    if (!confirm(`Service „${svc}" aus Konfiguration wiederherstellen?\nEin bestehender Service wird aktualisiert, sonst neu erstellt.`)) return;
+    if (!await askConfirm(`Service „${svc}" aus Konfiguration wiederherstellen?\nEin bestehender Service wird aktualisiert, sonst neu erstellt.`)) return;
     setBusy(true);
     try {
       const r = await api.post('/backup/restore-service', { file });
@@ -63,7 +64,7 @@ export default function RestoreModal({ onClose }) {
   const restoreFull = async (svc) => {
     const file = latestSpecFile(svc);
     if (!file) return toast('Bitte eine Spec-Version wählen', 'err');
-    if (!confirm(`Service „${svc}" komplett wiederherstellen?\nZuerst werden die Volume-Daten (neueste Archive) zurückgespielt (Volumes werden geleert!), danach der Service aus der Konfiguration erstellt/aktualisiert.`)) return;
+    if (!await askConfirm(`Service „${svc}" komplett wiederherstellen?\nZuerst werden die Volume-Daten (neueste Archive) zurückgespielt (Volumes werden geleert!), danach der Service aus der Konfiguration erstellt/aktualisiert.`)) return;
     setBusy(true);
     setFullProg({ service: svc, items: [], running: true });
     let errMsg = null;

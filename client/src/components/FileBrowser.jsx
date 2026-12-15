@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { bytes, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const joinPath = (dir, name) => (dir === '/' ? `/${name}` : `${dir}/${name}`);
 const parentOf = (p) => { if (p === '/' || !p) return '/'; const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
@@ -49,7 +50,7 @@ export default function FileBrowser({ nodeId, containerId, volume, editable = tr
     }
   };
 
-  const del = (e) => { if (confirm(`"${e.name}" löschen?`)) op('delete', joinPath(path, e.name)); };
+  const del = async (e) => { if (await askConfirm(`"${e.name}" löschen?`)) op('delete', joinPath(path, e.name)); };
   const mkdir = () => { const n = prompt('Ordnername:'); if (n) op('mkdir', joinPath(path, n.trim())); };
   const newFile = () => { const n = prompt('Dateiname:'); if (n) op('newfile', joinPath(path, n.trim())); };
 

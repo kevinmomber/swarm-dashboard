@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api } from '../api.js';
 import { Badge, Modal, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 export default function RegistriesGitSection() {
   const toast = useToast();
@@ -22,7 +23,7 @@ export default function RegistriesGitSection() {
     try { await api.post('/registries', nr); toast('Registry hinzugefügt'); setNr({ name: '', url: '', username: '', password: '' }); load(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   };
-  const delReg = async (id) => { if (!confirm('Registry löschen?')) return; try { await api.del(`/registries/${id}`); load(); } catch (e) { toast(e.message, 'err'); } };
+  const delReg = async (id) => { if (!await askConfirm('Registry löschen?')) return; try { await api.del(`/registries/${id}`); load(); } catch (e) { toast(e.message, 'err'); } };
   const testReg = async (id) => { setBusy(true); try { const r = await api.post(`/registries/${id}/test`); toast(r.status || 'Login OK'); } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); } };
 
   const addGit = async () => {
@@ -31,7 +32,7 @@ export default function RegistriesGitSection() {
     try { await api.post('/git', ng); toast('Repository hinzugefügt'); setNg({ name: '', url: '', branch: 'main', composePath: 'docker-compose.yml', token: '' }); load(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   };
-  const delGit = async (id) => { if (!confirm('Repository löschen?')) return; try { await api.del(`/git/${id}`); load(); } catch (e) { toast(e.message, 'err'); } };
+  const delGit = async (id) => { if (!await askConfirm('Repository löschen?')) return; try { await api.del(`/git/${id}`); load(); } catch (e) { toast(e.message, 'err'); } };
   const fetchGit = async (id) => {
     setBusy(true);
     try { const r = await api.post(`/git/${id}/fetch`); setPreview({ compose: r.compose, path: r.composePath }); }

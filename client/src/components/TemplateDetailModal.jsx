@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Modal, useToast, bytes } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const OK_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -68,7 +69,7 @@ export default function TemplateDetailModal({ name, onClose, onChanged, onEdit }
   };
 
   const removeImg = async (img) => {
-    if (!confirm(`Bild "${img.name}" löschen?`)) return;
+    if (!await askConfirm(`Bild "${img.name}" löschen?`)) return;
     try { await api.del(`/stacks/saved/${name}/images/${img.id}`); onChanged?.(); await load(); }
     catch (e) { toast(e.message, 'err'); }
   };
@@ -79,9 +80,9 @@ export default function TemplateDetailModal({ name, onClose, onChanged, onEdit }
     catch (e) { toast(e.message, 'err'); }
   };
 
-  const close = () => {
+  const close = async () => {
     if (view) return;
-    if (dirty && !confirm('Ungespeicherte Änderungen an der Beschreibung verwerfen?')) return;
+    if (dirty && !await askConfirm('Ungespeicherte Änderungen an der Beschreibung verwerfen?')) return;
     onClose();
   };
 

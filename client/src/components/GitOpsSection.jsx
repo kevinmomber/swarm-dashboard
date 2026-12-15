@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useApi } from './useApi.js';
 import { Badge, ago, Modal, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const statusKind = (s) => (s === 'deployed' ? 'ok' : s === 'error' ? 'err' : s === 'unchanged' ? 'muted' : 'info');
 
@@ -58,7 +59,7 @@ export default function GitOpsSection() {
     } catch (err) { toast(err.message, 'err'); } finally { setBusyId(null); }
   };
   const del = async (e) => {
-    if (!window.confirm(`GitOps-Verknüpfung „${e.name}" entfernen?`)) return;
+    if (!await askConfirm(`GitOps-Verknüpfung „${e.name}" entfernen?`)) return;
     try { await api.del(`/git/ops/${e.id}`); toast('Entfernt'); reload(); } catch (err) { toast(err.message, 'err'); }
   };
 

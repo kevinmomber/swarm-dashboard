@@ -6,6 +6,7 @@ import CodeEditor from '../components/CodeEditor.jsx';
 import StackDetailModal from '../components/StackDetailModal.jsx';
 import TemplateDetailModal from '../components/TemplateDetailModal.jsx';
 import GpuCheck from '../components/GpuCheck.jsx';
+import { askConfirm } from '../components/ConfirmModal.jsx';
 
 const SAMPLE = `version: "3.8"
 services:
@@ -71,7 +72,7 @@ export default function Stacks() {
   };
 
   const removeDeployed = async (n) => {
-    if (!confirm(`Stack "${n}" und alle zugehörigen Objekte entfernen?`)) return;
+    if (!await askConfirm(`Stack "${n}" und alle zugehörigen Objekte entfernen?`)) return;
     try { await api.del(`/stacks/${n}`); toast(`Stack "${n}" entfernt`); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };
@@ -94,7 +95,7 @@ export default function Stacks() {
   };
 
   const deleteSaved = async (n) => {
-    if (!confirm(`Gespeicherte Definition "${n}" löschen?`)) return;
+    if (!await askConfirm(`Gespeicherte Definition "${n}" löschen?`)) return;
     try { await api.del(`/stacks/saved/${n}`); toast('Definition gelöscht'); reloadSaved(); }
     catch (e) { toast(e.message, 'err'); }
   };

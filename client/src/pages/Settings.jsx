@@ -13,6 +13,7 @@ import EndpointsSection from '../components/EndpointsSection.jsx';
 import SecretVaultSection from '../components/SecretVaultSection.jsx';
 import TailscaleSection from '../components/TailscaleSection.jsx';
 import GitOpsSection from '../components/GitOpsSection.jsx';
+import { askConfirm } from '../components/ConfirmModal.jsx';
 
 const CRON_PRESETS = [
   ['Täglich 02:00', '0 2 * * *'],
@@ -133,7 +134,7 @@ export default function Settings() {
   };
 
   const runJob = async (jobId) => {
-    if (!confirm('Backup für diesen Job jetzt starten?')) return;
+    if (!await askConfirm('Backup für diesen Job jetzt starten?')) return;
     setBusy(true);
     setRunProg({ jobName: null, total: null, items: [], running: true, error: null });
     let errMsg = null;
@@ -190,7 +191,7 @@ export default function Settings() {
   };
 
   const removeProxy = async (id) => {
-    if (!confirm('Reverse-Proxy-Tag von diesem Service entfernen (Labels + Netzwerk)?')) return;
+    if (!await askConfirm('Reverse-Proxy-Tag von diesem Service entfernen (Labels + Netzwerk)?')) return;
     setBusy(true);
     try { await api.del(`/proxy/apply/${id}`); toast('Reverse-Proxy-Tag entfernt'); reloadProxy(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
@@ -235,7 +236,7 @@ export default function Settings() {
   };
 
   const removeProxyStack = async () => {
-    if (!confirm('Reverse-Proxy-Stack entfernen?')) return;
+    if (!await askConfirm('Reverse-Proxy-Stack entfernen?')) return;
     setBusy(true);
     try { await api.del('/proxy/stack'); toast('Proxy-Stack entfernt'); reloadProxyStatus(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }

@@ -5,6 +5,7 @@ import { Badge, Modal, bytes, ago, short, useToast } from '../components/ui.jsx'
 import TabBar from '../components/TabBar.jsx';
 import BuilderPanel from '../components/BuilderPanel.jsx';
 import ImagePullPanel from '../components/ImagePullPanel.jsx';
+import { askConfirm } from '../components/ConfirmModal.jsx';
 
 function download(path) {
   const a = document.createElement('a');
@@ -90,7 +91,7 @@ function Library() {
 
   const prune = async () => {
     const target = node === 'all' ? null : (data.find((i) => i.node === node)?.nodeId);
-    if (!confirm('Ungenutzte (dangling) Images aufräumen?')) return;
+    if (!await askConfirm('Ungenutzte (dangling) Images aufräumen?')) return;
     setBusy(true);
     try {
       const r = await api.post('/images/prune', { nodeId: target, all: false });

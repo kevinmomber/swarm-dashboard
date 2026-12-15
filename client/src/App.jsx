@@ -1,5 +1,6 @@
 import { NavLink, Routes, Route } from 'react-router-dom';
 import { ToastProvider } from './components/ui.jsx';
+import { ConfirmHost } from './components/ConfirmModal.jsx';
 import { ThemeProvider, useTheme } from './components/theme.jsx';
 import { AuthProvider, useAuth } from './components/auth.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -111,7 +112,8 @@ export default function App() {
               </Routes>
             </main>
           </div>
-        </ToastProvider>
+          <ConfirmHost />
+    </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
   );

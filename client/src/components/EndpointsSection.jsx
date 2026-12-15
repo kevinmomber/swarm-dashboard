@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useApi } from './useApi.js';
 import { Badge, Modal, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const typeBadge = (t) => {
   if (t === 'swarm') return <Badge kind="info">Swarm</Badge>;
@@ -160,7 +161,7 @@ export default function EndpointsSection() {
   };
 
   const del = async (ep) => {
-    if (!window.confirm(`Endpoint „${ep.name}" entfernen?`)) return;
+    if (!await askConfirm(`Endpoint „${ep.name}" entfernen?`)) return;
     try { await api.del(`/endpoints/${ep.id}`); toast('Endpoint entfernt'); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };

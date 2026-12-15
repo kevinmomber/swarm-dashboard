@@ -3,6 +3,7 @@ import { api, postSSE } from '../api.js';
 import { useApi } from './useApi.js';
 import { Badge, ago, useToast } from './ui.jsx';
 import CodeEditor from './CodeEditor.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const TEMPLATE = `# Beispiel-Dockerfile
 FROM alpine:3.20
@@ -55,7 +56,7 @@ export default function BuilderPanel() {
   };
   const delSaved = async () => {
     if (!savedId) return;
-    if (!confirm('Gespeichertes Dockerfile löschen?')) return;
+    if (!await askConfirm('Gespeichertes Dockerfile löschen?')) return;
     try { await api.del(`/builder/dockerfiles/${savedId}`); setSavedId(''); setName(''); toast('Gelöscht'); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };
@@ -90,8 +91,8 @@ export default function BuilderPanel() {
       pushRegistryId: pushRegistryId || undefined,
     }, 'Build');
   };
-  const pruneCache = () => {
-    if (!confirm('BuildKit-Build-Cache leeren?')) return;
+  const pruneCache = async () => {
+    if (!await askConfirm('BuildKit-Build-Cache leeren?')) return;
     stream('/builder/prune-cache', {}, 'Cache-Bereinigung');
   };
 

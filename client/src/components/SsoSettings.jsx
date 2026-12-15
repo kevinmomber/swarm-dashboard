@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { Badge, Copy, useToast } from './ui.jsx';
 
 /** Single Sign-on per OpenID Connect (z. B. ForestDir) – Einstellungen → Authentifizierung. */
+import { askConfirm } from './ConfirmModal.jsx';
 export default function SsoSettings() {
   const toast = useToast();
   const [cfg, setCfg] = useState(null);
@@ -54,7 +55,7 @@ export default function SsoSettings() {
   };
 
   const removeCa = async () => {
-    if (!confirm('Hinterlegtes CA-Zertifikat entfernen?')) return;
+    if (!await askConfirm('Hinterlegtes CA-Zertifikat entfernen?')) return;
     setBusy('save');
     try { const c = await api.put('/auth/oidc/admin', { caPem: '' }); setCfg({ ...cfg, ...c }); toast('CA-Zertifikat entfernt'); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(''); }

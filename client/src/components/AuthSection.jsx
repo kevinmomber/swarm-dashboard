@@ -4,6 +4,7 @@ import { Badge, useToast } from './ui.jsx';
 import { useAuth } from './auth.jsx';
 import SsoSettings from './SsoSettings.jsx';
 import ApiTokens from './ApiTokens.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 export default function AuthSection() {
   const toast = useToast();
@@ -36,7 +37,7 @@ export default function AuthSection() {
   };
 
   const delUser = async (username) => {
-    if (!confirm(`Benutzer "${username}" löschen?`)) return;
+    if (!await askConfirm(`Benutzer "${username}" löschen?`)) return;
     setBusy(true);
     try { await api.del(`/auth/users/${username}`); toast('Benutzer gelöscht'); await load(); refresh(); }
     catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }

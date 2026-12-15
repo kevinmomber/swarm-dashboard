@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { api } from '../api.js';
 import { useApi } from './useApi.js';
 import { Badge, ago, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 export default function SecretVaultSection() {
   const toast = useToast();
@@ -42,7 +43,7 @@ export default function SecretVaultSection() {
   };
 
   const delEntry = async (n) => {
-    if (!window.confirm(`Eintrag „${n}" aus dem Tresor entfernen? (Das Docker-Secret bleibt unberührt.)`)) return;
+    if (!await askConfirm(`Eintrag „${n}" aus dem Tresor entfernen? (Das Docker-Secret bleibt unberührt.)`)) return;
     try { await api.del(`/secret-vault/entry/${encodeURIComponent(n)}`); toast('Eintrag entfernt'); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };
@@ -61,7 +62,7 @@ export default function SecretVaultSection() {
 
   const doImport = async (file) => {
     if (!file) return;
-    if (importMode === 'replace' && !window.confirm('Import im Modus „Ersetzen": der aktuelle Tresor wird vollständig überschrieben. Fortfahren?')) return;
+    if (importMode === 'replace' && !await askConfirm('Import im Modus „Ersetzen": der aktuelle Tresor wird vollständig überschrieben. Fortfahren?')) return;
     setBusy(true);
     try {
       const content = await file.text();
@@ -74,7 +75,7 @@ export default function SecretVaultSection() {
 
   const recreate = async () => {
     if (!pass) return toast('Bitte Tresor-Passphrase eingeben', 'err');
-    if (!window.confirm(`Alle ${status?.count || 0} Secrets aus dem Tresor als Docker-Secrets (neu) anlegen?${replaceExisting ? '\nBestehende gleichnamige Secrets werden ersetzt (sofern nicht in Verwendung).' : ''}`)) return;
+    if (!await askConfirm(`Alle ${status?.count || 0} Secrets aus dem Tresor als Docker-Secrets (neu) anlegen?${replaceExisting ? '\nBestehende gleichnamige Secrets werden ersetzt (sofern nicht in Verwendung).' : ''}`)) return;
     setBusy(true); setRecResult(null);
     try {
       const r = await api.post('/secret-vault/recreate', { passphrase: pass, replaceExisting });
@@ -94,7 +95,7 @@ export default function SecretVaultSection() {
   };
 
   const destroy = async () => {
-    if (!window.confirm('Den gesamten Tresor unwiderruflich löschen? Alle verschlüsselten Secret-Werte gehen verloren. (Docker-Secrets bleiben unberührt.)')) return;
+    if (!await askConfirm('Den gesamten Tresor unwiderruflich löschen? Alle verschlüsselten Secret-Werte gehen verloren. (Docker-Secrets bleiben unberührt.)')) return;
     try { await api.del('/secret-vault'); toast('Tresor gelöscht'); setPass(''); setRecResult(null); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };

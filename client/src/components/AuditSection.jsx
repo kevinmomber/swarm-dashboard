@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { api } from '../api.js';
 import { useApi } from './useApi.js';
 import { Badge, ago, useToast } from './ui.jsx';
+import { askConfirm } from './ConfirmModal.jsx';
 
 const kindOf = (status) => (status >= 500 ? 'err' : status >= 400 ? 'warn' : 'ok');
 
@@ -35,7 +36,7 @@ export default function AuditSection() {
   });
 
   const clear = async () => {
-    if (!window.confirm('Audit-Protokoll wirklich leeren?')) return;
+    if (!await askConfirm('Audit-Protokoll wirklich leeren?')) return;
     try { await api.del('/audit'); toast('Audit-Protokoll geleert'); reload(); }
     catch (e) { toast(e.message, 'err'); }
   };

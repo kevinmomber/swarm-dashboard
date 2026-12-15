@@ -1,8 +1,12 @@
 # Swarm Dashboard
 
-Web-Oberfläche zur Verwaltung eines **Docker Swarm** — Übersicht, Nodes, Services, Stacks
-(inkl. GitOps), Container, Images (inkl. Builder), Ressourcen (Netzwerke, Volumes, Secrets,
+Web-Oberfläche zur Verwaltung eines **Docker Swarm** — Übersicht, Nodes (inkl. **GPUs**), Services, Stacks
+(inkl. GitOps und Templates), Container, Images (inkl. Builder), Ressourcen (Netzwerke, Volumes, Secrets,
 Configs), Security-Scans, Reverse Proxy, Monitoring, Backup und Live-Logs/Konsole im Browser.
+
+**Highlights:** echte Live-Auslastung aller Nodes über Node-Agents · **GPU-Anzeige und -Anforderung für KI-Workloads** ·
+Updates des Dashboards per Klick aus dem GitHub-Release · **Single Sign-on (OIDC, ForestDir)** · **API-Tokens für
+KI-Agenten** mit Rollen, Laufzeit, Audit und maschinenlesbarem API-Katalog · sieben Themes inkl. Glas-Design.
 
 **Stack:** React 18 + Vite (Frontend) · Node.js 22 (ESM) + Express + dockerode (Backend) ·
 WebSocket (Logs, Konsole, Ereignisse) · `node:sqlite` (Metrik-/Scan-Verläufe).
@@ -16,6 +20,10 @@ WebSocket (Logs, Konsole, Ereignisse) · `node:sqlite` (Metrik-/Scan-Verläufe).
 [Schnellstart](#schnellstart-fertiges-image-aus-github) ·
 [Features](#features) ·
 [Bereiche im Detail](#bereiche-im-detail) ·
+[GPUs](#gpus) ·
+[Updates](#über-version--updates) ·
+[SSO](#single-sign-on-forestdir--openid-connect) ·
+[KI-Zugriff](#api-tokens-für-ki-agenten-und-automatisierung) ·
 [Image bauen & veröffentlichen](#image-bauen--veröffentlichen) ·
 [Konfiguration](#konfiguration) ·
 [API](#api) ·
@@ -121,8 +129,8 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 |---------|------------|
 | **Übersicht** | Cluster-Info, Node-/Service-/Task-/Stack-Zähler, Engine-Details |
 | **Nodes** | Rolle/Status, Verfügbarkeit (activate/drain), echte CPU-/RAM-/Disk-Auslastung **aller** Nodes über die Agents, **GPUs** (Modell, Auslastung, VRAM, Temperatur, Leistung, Swarm-Zuweisung), 48-h-Verlauf, Node entfernen |
-| **Services** | Suche, Listen-/Stack-/Tag-Ansicht, Update-Prüfung, Skalieren, Image-Update, **Bearbeiten & Redeploy**, **Migration (vMotion)**, Rollback, Logs, Web-Konsole, Export, Tagging; **Platzierung & Ressourcen** (Live-CPU/RAM, Volumes, Netzwerke, Configs, Secrets) |
-| **Stacks** | Reiter *Laufende Stacks* und *Templates* (Beschreibung und Bilder je Template); Deployen aus Compose-YAML, bearbeiten, speichern ohne Deploy, Import/Export, Detailansicht; **GitOps** (Auto-Deploy aus Git) |
+| **Services** | Suche, Listen-/Stack-/Tag-Ansicht, Update-Prüfung, Skalieren, Image-Update, **Bearbeiten & Redeploy** (inkl. **GPU-Anforderung**), **Migration (vMotion)**, Rollback, Logs, Web-Konsole, Export, Tagging; **Platzierung & Ressourcen** (Live-CPU/RAM, GPU-VRAM, Volumes, Netzwerke, Configs, Secrets) |
+| **Stacks** | Reiter *Laufende Stacks* und *Templates* (Beschreibung und Bilder je Template); Deployen aus Compose-YAML, bearbeiten, speichern ohne Deploy, Import/Export, Detailansicht, **GPU-Prüfung** der Compose-Datei; **GitOps** (Auto-Deploy aus Git) |
 | **Topologie** | Diagramm der Beziehungen zwischen Stacks, Services und Netzwerken |
 | **Aktivität** | Live-Ereignisstrom der Docker-Engine |
 | **Tasks** | Zustand pro Task inkl. Node und Fehlern |
@@ -131,6 +139,7 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 | **Ressourcen** | **Netzwerke anlegen/bearbeiten/löschen** (overlay, macvlan, ipvlan, IPv6), Volumes (Dateibrowser, Duplizieren, Export/Import, Migration), Bind-Mount-Analyse, Secrets (inkl. Rotation), Configs |
 | **Security** | Trivy-CVE-Scan aller Images mit Score, Best-Practice-Prüfung (Docker-/Host-Härtung) mit Verlauf und Zeitplan, interne **PKI** |
 | **Einstellungen** | Erscheinungsbild (7 Themes) · Über & Version/Updates (GitHub) · Authentifizierung (Rollen, **SSO**, **API-Tokens**) · Monitoring · Registries & Git · GitOps · Docker-Endpoints · Reverse Proxy (Traefik/nginx) · Tailscale/DockTail · Backup · Secret-Tresor · Audit-Log |
+| **KI & Automatisierung** | **API-Tokens** (Rolle, Laufzeit, Widerruf, Audit als `token:<Name>`) · Access-Tokens des Identity Providers als Bearer · `GET /api/catalog` als maschinenlesbare API-Beschreibung · GPU-Anzeige und -Anforderung für KI-Services |
 | **Global** | Befehlspalette **Strg/Cmd + K** (Seiten, Services, Tasks, Volumes, Images, Nodes) · Themes: System, Dark, Light, Glass (Liquid-Glass-Stil), Glass Dark, Midnight, Nord |
 
 ---
@@ -170,7 +179,8 @@ Registry-Digest mit dem im Service gepinnten Digest.
   tatsächlichen Adresse je Task (bei macvlan/ipvlan IPv4, IPv6 und MAC), **Configs** (Name + Pfad im
   Container) und **Secrets** (nur der Name — Inhalte werden nie gelesen).
 - **Bearbeiten & Redeploy:** Image, Repliken, Neustart-Bedingung, **Node-Bindung**, Ports, Umgebungsvariablen,
-  Argumente, Mounts, **Netzwerke**, CPU-/RAM-Limits und -Reservierungen. Reiter *Layer*, *Prozesse* und
+  Argumente, Mounts, **Netzwerke**, CPU-/RAM-Limits und -Reservierungen sowie die **GPU-Anforderung** (siehe
+  [GPUs](#gpus)). Reiter *Layer*, *Prozesse* und
   *Dateien* zeigen Image-Layer, Prozesse und das Dateisystem des laufenden Containers. Speichern löst ein
   rollendes Update aus.
 - **Host-Netzwerk:** Schalter „Host-Netzwerk verwenden". Docker erlaubt `host` nur als **einziges**
@@ -180,7 +190,8 @@ Registry-Digest mit dem im Service gepinnten Digest.
 - **Migration (vMotion):** kopiert die Named Volumes des Service auf einen anderen Node und bindet den
   Service per `node.hostname`-Constraint dorthin. Die Quell-Volumes bleiben unverändert (Rollback möglich);
   Bind-Mounts werden gemeldet, aber nicht kopiert.
-- **Web-Konsole:** interaktive Shell (`docker exec`, xterm.js über `WS /ws/exec`). Liegt der Container auf
+- **Web-Konsole:** interaktive Shell (`docker exec`, xterm.js über `WS /ws/exec`), nur für Operatoren und Administratoren.
+  Liegt der Container auf
   einem anderen Node, vermittelt der dortige Agent die Sitzung.
 - **Export:** vollständiges Image des laufenden Containers als `docker load`-fähiges Tarball.
 - **Tagging:** Backup / Reverse-Proxy / Gruppe / eigenes Label. **Views:** Liste, nach Stack, nach Custom-Tag
@@ -188,9 +199,11 @@ Registry-Digest mit dem im Service gepinnten Digest.
 
 ### Stacks & GitOps
 
-- **Stacks:** Editor mit YAML-Highlighting — *Deployen*, *Speichern & Deployen*, *Speichern ohne Deploy*
-  (Definitionen in `DATA_DIR/stacks.json`; Template-Bilder in `DATA_DIR/stack-media/`), Export als `.yml`, Import, Detailansicht (Services, Nodes,
-  „nicht deployed").
+- **Stacks:** Reiter **Laufende Stacks** (Details, Bearbeiten, „Als Template“, Entfernen) und **Templates** (zentrale
+  Vorlagen). Ein Klick auf den Template-Namen öffnet **Beschreibung** (Freitext) und **Bilder** (PNG, JPEG, GIF, WebP,
+  je max. 5 MB, bis 20 je Template, mit Bildunterschrift). Editor mit YAML-Highlighting — *Deployen*, *Speichern & Deployen*,
+  *Speichern ohne Deploy* (Definitionen in `DATA_DIR/stacks.json`; Template-Bilder in `DATA_DIR/stack-media/`), Export als `.yml`,
+  Import, Diff, Detailansicht (Services, Nodes, „nicht deployed“). Der Abschnitt **GPU** im Editor prüft die Compose-Datei live.
 - **GitOps (Einstellungen):** Ein Eintrag verbindet ein Git-Repo (aus *Registries & Git*), einen Compose-Pfad
   und einen Ziel-Stack. Ein Scheduler (oder „Jetzt synchronisieren") klont flach und führt
   `docker stack deploy` aus, **sobald sich die Compose-Datei seit dem letzten erfolgreichen Deploy geändert hat**.
@@ -483,14 +496,17 @@ und Agent, Standard `swarm-dashboard:latest`) und `SWARMDASH_PORT` (Standard `30
 ### Datenverzeichnis (`DATA_DIR`)
 
 `settings.json` (Einstellungen, Backup-Jobs, Registries, Verläufe) · `auth.json` (Benutzer, Hashes, Token-Secret) ·
-`stacks.json` · `endpoints.json` · `audit.json` · `secret-vault.json` · `metrics.db` · `bestpractices.db` · `pki/`
-(CA, Zertifikate, Schlüssel). Das Verzeichnis enthält **Geheimnisse** — als Volume persistieren, schützen und sichern.
+`sso.json` (SSO-Konfiguration inkl. Client-Geheimnis, 0600) · `api-tokens.json` (Token-Hashes, 0600) ·
+`update.json` / `update-job.json` (Update-Quelle, GitHub-Zugang, Verlauf) ·
+`stacks.json` · `stack-media/` (Template-Bilder) · `endpoints.json` · `audit.json` · `secret-vault.json` · `metrics.db` ·
+`bestpractices.db` · `pki/` (CA, Zertifikate, Schlüssel). Das Verzeichnis enthält **Geheimnisse** — als Volume persistieren, schützen und sichern.
 
 ---
 
 ## API
 
-Alle Pfade unter `/api`; bei aktivierter Anmeldung mit `Authorization: Bearer <token>`.
+Alle Pfade unter `/api`; bei aktivierter Anmeldung mit `Authorization: Bearer <token>` (Sitzungs-Token, API-Token `sdt_…` oder
+Access-Token des Identity Providers). `GET /api/catalog` listet alle Endpunkte mit Mindestrolle.
 
 | Bereich | Endpunkte |
 |---------|-----------|
@@ -536,8 +552,11 @@ Authentifizierung (z. B. Traefik + Basic-Auth, OAuth oder mTLS) **dringend empfo
 
 - Betreiben Sie das Dashboard nur in einem vertrauenswürdigen, nicht öffentlich erreichbaren Netz oder hinter
   einem Reverse Proxy mit Authentifizierung.
-- Aktivieren Sie die **Authentifizierung** und verwenden Sie `operator`/`viewer` für alltägliche Zugriffe.
-- Das Datenverzeichnis enthält Benutzer-Hashes, CA-Schlüssel und den verschlüsselten Secret-Tresor — nicht teilen.
+- Aktivieren Sie die **Authentifizierung** und verwenden Sie `operator`/`viewer` für alltägliche Zugriffe. Für Mitarbeitende
+  empfiehlt sich **Single Sign-on**, für Agenten und Skripte **API-Tokens** mit Rolle `viewer` und kurzer Laufzeit.
+- Tokens (API-Tokens und Tokens des Identity Providers) können keine Zugangsdaten verwalten; die Shell im Container
+  (`/ws/exec`) steht Viewern und Viewer-Tokens nicht zur Verfügung.
+- Das Datenverzeichnis enthält Benutzer-Hashes, das SSO-Client-Geheimnis, CA-Schlüssel und den verschlüsselten Secret-Tresor — nicht teilen.
 - Wer nur Metriken möchte, kann den Docker-Socket-Mount des Agents im Stack entfernen (dann entfallen Konsole,
   Export und node-lokale Funktionen).
 

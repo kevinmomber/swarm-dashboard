@@ -26,6 +26,7 @@ import { WebSocketServer } from 'ws';
 import { exportVolume, importVolume, volumeSize, migrationDiskProbe, volumeCopyLocal } from './volarchive.js';
 import { containerState, recreateWithVolume, containerConfig, recreateContainer, containerTop, containerStatsBatch, imageHistory, fsList, fsRead, fsOp, volumeFsList, volumeFsRead, volumeFsOp } from './containerops.js';
 import { scanImageLocal } from './security.js';
+import { collectGpu } from './gpu.js';
 import { listInterfaces, createConfigNetwork, getConfigNetwork, removeConfigNetwork, containerNetworks } from './netlocal.js';
 
 const PORT = Number(process.env.AGENT_PORT) || 9787;
@@ -67,7 +68,10 @@ async function readDisk() {
   }
 }
 async function collect() {
-  const [mem, load1, disk] = await Promise.all([readMem(), readLoad(), readDisk()]);
+  const [mem, load1, disk, gpu] = await Promise.all([
+    readMem(), readLoad(), readDisk(),
+    hostDaemonJson().then((dj) => collectGpu({ root: HOST_ROOT, docker, daemonJson: dj })).catch((e) => ({ devices: [], notes: [], error: e.message })),
+  ]);
   const cpus = os.cpus()?.length || 0;
   return {
     nodeId: NODE_ID,
@@ -77,6 +81,7 @@ async function collect() {
     cpu: { load1, cpus, loadPct: cpus ? Math.min(100, Math.round((load1 / cpus) * 100)) : null },
     mem,
     disk,
+    gpu,
   };
 }
 

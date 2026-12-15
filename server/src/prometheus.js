@@ -57,6 +57,7 @@ export async function renderMetrics() {
       try {
         const agents = await agentMetrics();
         const cpu = [], mem = [], disk = [];
+        const gUtil = [], gMem = [], gTemp = [], gPower = [];
         for (const n of nodes) {
           const host = n.Description?.Hostname;
           const live = agents[n.ID] || agents[`h:${host}`];
@@ -64,10 +65,22 @@ export async function renderMetrics() {
           if (live.cpu?.loadPct != null) cpu.push({ labels: { node: host }, value: live.cpu.loadPct });
           const m = pct(live.mem?.used, live.mem?.total); if (m != null) mem.push({ labels: { node: host }, value: m });
           const d = pct(live.disk?.used, live.disk?.total); if (d != null) disk.push({ labels: { node: host }, value: d });
+          for (const g of live.gpu?.devices || []) {
+            if (!g.metrics) continue;
+            const l = { node: host, gpu: String(g.index ?? g.slot), name: g.name };
+            if (g.util != null) gUtil.push({ labels: l, value: g.util });
+            const gm = pct(g.vramUsed, g.vramTotal); if (gm != null) gMem.push({ labels: l, value: gm });
+            if (g.temp != null) gTemp.push({ labels: l, value: g.temp });
+            if (g.power != null) gPower.push({ labels: l, value: g.power });
+          }
         }
         if (cpu.length) add('swarmdash_node_cpu_percent', 'Node CPU load percent', 'gauge', cpu);
         if (mem.length) add('swarmdash_node_mem_percent', 'Node memory usage percent', 'gauge', mem);
         if (disk.length) add('swarmdash_node_disk_percent', 'Node disk usage percent', 'gauge', disk);
+        if (gUtil.length) add('swarmdash_node_gpu_util_percent', 'GPU utilisation percent', 'gauge', gUtil);
+        if (gMem.length) add('swarmdash_node_gpu_mem_percent', 'GPU memory usage percent', 'gauge', gMem);
+        if (gTemp.length) add('swarmdash_node_gpu_temperature_celsius', 'GPU temperature', 'gauge', gTemp);
+        if (gPower.length) add('swarmdash_node_gpu_power_watts', 'GPU power draw', 'gauge', gPower);
       } catch { /* agents optional */ }
     }
 

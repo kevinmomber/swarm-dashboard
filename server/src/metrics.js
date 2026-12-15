@@ -23,6 +23,39 @@ export async function reservedByNode() {
   return map;
 }
 
+/** Swarm-Generic-Resources (z. B. GPUs) je Node: gesamt (Node-Beschreibung) und zugewiesen (laufende Tasks). */
+const specOf = (r) => {
+  const s = r?.NamedResourceSpec || r?.DiscreteResourceSpec;
+  return s ? { kind: s.Kind, named: Boolean(r.NamedResourceSpec), value: s.Value } : null;
+};
+
+export function genericTotals(node) {
+  const byKind = new Map();
+  for (const r of node.Description?.Resources?.GenericResources || []) {
+    const s = specOf(r);
+    if (!s) continue;
+    const e = byKind.get(s.kind) || { kind: s.kind, total: 0, names: [] };
+    if (s.named) { e.total += 1; e.names.push(String(s.value)); } else e.total += Number(s.value) || 0;
+    byKind.set(s.kind, e);
+  }
+  return [...byKind.values()];
+}
+
+export async function genericAssignedByNode() {
+  const [tasks, services] = await Promise.all([docker.listTasks(), docker.listServices()]);
+  const names = new Map(services.map((s) => [s.ID, s.Spec?.Name]));
+  const map = new Map();
+  for (const t of tasks) {
+    if (t.Status?.State !== 'running' || !t.NodeID) continue;
+    for (const r of t.AssignedGenericResources || []) {
+      const s = specOf(r);
+      if (!s) continue;
+      if (!map.has(t.NodeID)) map.set(t.NodeID, []);
+      map.get(t.NodeID).push({ kind: s.kind, count: s.named ? 1 : Number(s.value) || 0, id: s.named ? String(s.value) : null, service: names.get(t.ServiceID) || t.ServiceID, task: t.ID });
+    }
+  }
+  return map;
+}
 /* Cache the (relatively expensive) connected-node probe. */
 let cache = { at: 0, data: null };
 const TTL = 20_000;

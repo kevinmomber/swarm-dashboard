@@ -28,7 +28,7 @@ WORKDIR /app
 # npm CLI + corepack — they are build tools never executed at runtime (CMD
 # launches `node`; the app only ever spawns the `git`/`docker` CLIs). This
 # removes the CVE findings that live in the bundled npm toolchain.
-RUN apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx git \
+RUN apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx git hwdata-pci \
  && apk upgrade --no-cache --available \
  && rm -rf /usr/local/lib/node_modules/npm \
            /usr/local/lib/node_modules/corepack \

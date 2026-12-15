@@ -5,6 +5,7 @@ import { useApi } from '../components/useApi.js';
 import { Badge, Modal, stateKind, bytes, short, useToast, Copy, usePersistentState } from '../components/ui.jsx';
 import EndpointManageModal from '../components/EndpointManageModal.jsx';
 import MetricsChart from '../components/MetricsChart.jsx';
+import GpuPanel, { GpuCell } from '../components/GpuPanel.jsx';
 
 function Bar({ pct, caption }) {
   const p = pct == null ? null : Math.max(0, Math.min(100, pct));
@@ -98,6 +99,7 @@ export default function Nodes() {
 
   const connected = (data || []).find((n) => n.connected);
   const anyAgent = (data || []).some((n) => n.live?.source === 'agent');
+  const hasGpu = (data || []).some((n) => n.gpu?.devices?.length || n.gpu?.generic?.length);
   const m = connected?.live || (metrics && !metrics.error ? metrics : null);
 
   // Rich local metrics keyed by node id (agent/probe live data + actions).
@@ -146,6 +148,7 @@ export default function Nodes() {
         <td><Badge kind={stateKind(n.availability)}>{n.availability}</Badge></td>
         <td>{local ? <CpuCell n={local} /> : <span className="help mono" style={{ fontSize: 11 }}>{n.ncpu ? `${n.ncpu} CPU` : '–'}</span>}</td>
         <td>{local ? <RamCell n={local} /> : <span className="help mono" style={{ fontSize: 11 }}>{n.memTotal ? bytes(n.memTotal) : '–'}</span>}</td>
+        {hasGpu && <td><GpuCell n={local} /></td>}
         <td>{local ? <DiskCell n={local} /> : <span className="help mono" style={{ fontSize: 11 }}>{n.engine ? `v${n.engine}` : '–'}</span>}</td>
         <td>
           {canAct ? (
@@ -187,7 +190,7 @@ export default function Nodes() {
         <div className="table-wrap">
           <table>
             <thead><tr>
-              <th>Hostname</th><th>Rolle</th><th>Status</th><th>Verfügbarkeit</th><th>CPU</th><th>RAM</th><th>Disk/Engine</th><th>Aktionen</th>
+              <th>Hostname</th><th>Rolle</th><th>Status</th><th>Verfügbarkeit</th><th>CPU</th><th>RAM</th>{hasGpu && <th>GPU</th>}<th>Disk/Engine</th><th>Aktionen</th>
             </tr></thead>
             <tbody>{ep.nodes.map((n) => <NodeRow key={`${ep.id}/${n.id}`} ep={ep} n={n} />)}</tbody>
           </table>
@@ -221,6 +224,8 @@ export default function Nodes() {
           </div>
         </>
       )}
+
+      <GpuPanel nodes={data} />
 
       <MetricsChart />
 

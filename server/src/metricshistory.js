@@ -30,6 +30,9 @@ function getDb() {
     node TEXT NOT NULL,
     cpu INTEGER, mem INTEGER, disk INTEGER
   )`);
+  for (const col of ['gpu', 'vram']) { // nachträglich ergänzte Spalten (GPU-Auslastung, VRAM-Belegung in %)
+    if (!db.prepare('PRAGMA table_info(samples)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE samples ADD COLUMN ${col} INTEGER`);
+  }
   db.exec('CREATE INDEX IF NOT EXISTS idx_samples_ts ON samples(ts)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_samples_node ON samples(node, ts)');
   return db;
@@ -49,15 +52,19 @@ async function sample() {
         const host = n.Description?.Hostname;
         const live = agents[n.ID] || agents[`h:${host}`] || null;
         if (!live) continue;
-        rows.push([now, host, live.cpu?.loadPct ?? null, pct(live.mem?.used, live.mem?.total), pct(live.disk?.used, live.disk?.total)]);
+        const g = (live.gpu?.devices || []).filter((x) => x.metrics);
+        const gpuUtil = g.length ? Math.round(g.reduce((s, x) => s + (x.util ?? 0), 0) / g.length) : null;
+        const vt = g.reduce((s, x) => s + (x.vramTotal || 0), 0);
+        const vram = vt ? Math.round((g.reduce((s, x) => s + (x.vramUsed || 0), 0) / vt) * 100) : null;
+        rows.push([now, host, live.cpu?.loadPct ?? null, pct(live.mem?.used, live.mem?.total), pct(live.disk?.used, live.disk?.total), gpuUtil, vram]);
       }
     }
     // Fallback: connected node probe when no agent data is available.
     if (rows.length === 0) {
       const s = await connectedNodeStats().catch(() => null);
-      if (s && !s.error) rows.push([now, s.hostname || 'local', s.cpu?.loadPct ?? null, pct(s.mem?.used, s.mem?.total), pct(s.disk?.used, s.disk?.total)]);
+      if (s && !s.error) rows.push([now, s.hostname || 'local', s.cpu?.loadPct ?? null, pct(s.mem?.used, s.mem?.total), pct(s.disk?.used, s.disk?.total), null, null]);
     }
-    const ins = d.prepare('INSERT INTO samples (ts, node, cpu, mem, disk) VALUES (?, ?, ?, ?, ?)');
+    const ins = d.prepare('INSERT INTO samples (ts, node, cpu, mem, disk, gpu, vram) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const r of rows) ins.run(...r);
     // Prune old rows.
     d.prepare('DELETE FROM samples WHERE ts < ?').run(now - RETENTION_HOURS * 3600_000);
@@ -77,7 +84,7 @@ export function startMetricsSampler() {
 export function history({ hours = 6, maxPoints = 120 } = {}) {
   const d = getDb();
   const since = Date.now() - Math.max(1, Math.min(48, hours)) * 3600_000;
-  const rows = d.prepare('SELECT ts, node, cpu, mem, disk FROM samples WHERE ts >= ? ORDER BY ts ASC').all(since);
+  const rows = d.prepare('SELECT ts, node, cpu, mem, disk, gpu, vram FROM samples WHERE ts >= ? ORDER BY ts ASC').all(since);
   const byNode = new Map();
   for (const r of rows) {
     if (!byNode.has(r.node)) byNode.set(r.node, []);
@@ -92,7 +99,7 @@ export function history({ hours = 6, maxPoints = 120 } = {}) {
     }
     out.push({
       node,
-      points: pts.map((p) => ({ t: p.ts, cpu: p.cpu, mem: p.mem, disk: p.disk })),
+      points: pts.map((p) => ({ t: p.ts, cpu: p.cpu, mem: p.mem, disk: p.disk, gpu: p.gpu, vram: p.vram })),
     });
   }
   return { hours, nodes: out };

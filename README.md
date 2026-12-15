@@ -120,7 +120,7 @@ docker volume rm swarmdash_swarmdash_data      # Daten (Einstellungen, Benutzer,
 | Bereich | Funktionen |
 |---------|------------|
 | **Übersicht** | Cluster-Info, Node-/Service-/Task-/Stack-Zähler, Engine-Details |
-| **Nodes** | Rolle/Status, Verfügbarkeit (activate/drain), echte CPU-/RAM-/Disk-Auslastung **aller** Nodes über die Agents, 48-h-Verlauf, Node entfernen |
+| **Nodes** | Rolle/Status, Verfügbarkeit (activate/drain), echte CPU-/RAM-/Disk-Auslastung **aller** Nodes über die Agents, **GPUs** (Modell, Auslastung, VRAM, Temperatur, Leistung, Swarm-Zuweisung), 48-h-Verlauf, Node entfernen |
 | **Services** | Suche, Listen-/Stack-/Tag-Ansicht, Update-Prüfung, Skalieren, Image-Update, **Bearbeiten & Redeploy**, **Migration (vMotion)**, Rollback, Logs, Web-Konsole, Export, Tagging; **Platzierung & Ressourcen** (Live-CPU/RAM, Volumes, Netzwerke, Configs, Secrets) |
 | **Stacks** | Reiter *Laufende Stacks* und *Templates* (Beschreibung und Bilder je Template); Deployen aus Compose-YAML, bearbeiten, speichern ohne Deploy, Import/Export, Detailansicht; **GitOps** (Auto-Deploy aus Git) |
 | **Topologie** | Diagramm der Beziehungen zwischen Stacks, Services und Netzwerken |
@@ -319,6 +319,23 @@ Das **Audit-Log** (Einstellungen) protokolliert alle ändernden API-Aufrufe (Ben
 sowie **erfolgreiche und fehlgeschlagene Anmeldungen** (Passwörter nie). Filter nach Log-Pfad und Freitext; Ringpuffer
 mit den letzten 1000 Einträgen.
 
+### GPUs
+
+Der Agent erkennt auf jedem Node GPUs von NVIDIA, AMD und Intel (PCI-Klasse „Anzeige/3D“, ohne Geräterechte) und zeigt sie
+unter **Nodes → GPUs**: Modell, Treiber/CUDA, Auslastung, VRAM, Temperatur und Leistung. Dazu kommen die **Swarm-Sicht**
+(Generic Resources des Nodes: „NVIDIA-GPU 1/2 zugewiesen“, welche Services sie belegen), die **Prozesse mit GPU-Speicher**
+(mit Zuordnung zu Container und Service), eine GPU-Spalte in der Node-Tabelle, GPU-Kurven im Verlauf und Prometheus-Metriken
+(`swarmdash_node_gpu_util_percent`, `…_mem_percent`, `…_temperature_celsius`, `…_power_watts`). Hinweise erscheinen, wenn
+ein Node für GPU-Services nicht vorbereitet ist (NVIDIA-Runtime fehlt, `default-runtime`, `node-generic-resources`).
+
+- **AMD:** Werte kommen direkt aus dem amdgpu-sysfs, ohne weitere Einrichtung.
+- **NVIDIA:** Live-Werte liefert das `nvidia-smi` des Hosts (Treiber und `nvidia-container-toolkit` vorausgesetzt). Der Agent ist
+  unprivilegiert und startet dafür höchstens alle 30 s einen kurzlebigen, **privilegierten Helfer-Container** im Host-Namespace
+  (`nsenter`), nur wenn eine NVIDIA-GPU erkannt wurde. Mit `GPU_NVIDIA_SMI=off` bleibt es bei den statischen Angaben.
+- **Intel:** Modell und Treiber, keine Live-Werte.
+- Damit Swarm-Services GPUs anfordern können, braucht der Node in `/etc/docker/daemon.json` die NVIDIA-Runtime als
+  `default-runtime` und `node-generic-resources` (z. B. `"NVIDIA-GPU=GPU-<uuid>"`). Das Dashboard zeigt den Stand an,
+  richtet es aber nicht auf dem Host ein.
 ### Über, Version & Updates
 
 Zeigt Version, Ersteller, Image, Service, Node und Docker-Version. Der Abschnitt **Updates** aktualisiert das Dashboard
@@ -386,6 +403,7 @@ GitHub-Container-Registry (`ghcr.io`) ist nicht eingerichtet, da dafür der Toke
 | `DATA_DIR` | Ablage aller Daten (siehe unten) | `server/../data` (Stack: `/data`) |
 | `AGENT_SERVICE` | DNS-Name/Alias des Node-Agenten (Dashboard) | `swarmdash-agent` |
 | `AGENT_PORT` | Port des Node-Agenten | `9787` |
+| `GPU_NVIDIA_SMI` | `off` schaltet die NVIDIA-Live-Werte ab (kein privilegierter Helfer-Container) | an |
 | `HOST_ROOT` | Read-only Host-Mount im Agent-Container | `/host` |
 | `NODE_ID` · `NODE_HOSTNAME` | Node-Identität des Agents (per Swarm-Template gesetzt) | – · Hostname |
 | `DOCKER_HOST` | `tcp://host:2375\|2376`, `unix://…`, `npipe://…` | lokaler Socket/Pipe |

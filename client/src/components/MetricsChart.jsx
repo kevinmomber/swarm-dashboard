@@ -46,14 +46,15 @@ export default function MetricsChart() {
   const [hours, setHours] = useState(6);
   const { data, loading } = useApi(`/nodes/history?hours=${hours}`, { poll: 60000 });
 
-  const { cpu, mem } = useMemo(() => {
+  const { cpu, mem, gpu, vram } = useMemo(() => {
     const nodes = data?.nodes || [];
     const build = (key) => nodes.map((n) => ({
       node: n.node,
       points: n.points.map((p) => ({ t: p.t, v: p[key] })),
       last: [...n.points].reverse().find((p) => p[key] != null)?.[key] ?? null,
     }));
-    return { cpu: build('cpu'), mem: build('mem') };
+    const withData = (key) => build(key).filter((s) => s.points.some((p) => p.v != null));
+    return { cpu: build('cpu'), mem: build('mem'), gpu: withData('gpu'), vram: withData('vram') };
   }, [data]);
 
   return (
@@ -74,6 +75,8 @@ export default function MetricsChart() {
         <div className="grid cols-2">
           <Chart title="CPU-Last (%)" series={cpu} />
           <Chart title="RAM-Auslastung (%)" series={mem} />
+          {gpu.length > 0 && <Chart title="GPU-Auslastung (%, Mittel je Node)" series={gpu} />}
+          {vram.length > 0 && <Chart title="GPU-Speicher belegt (%)" series={vram} />}
         </div>
       )}
     </div>
